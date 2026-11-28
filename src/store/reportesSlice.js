@@ -1,11 +1,9 @@
 import { createSlice, createSelector, nanoid } from '@reduxjs/toolkit';
+import { iniciales, handleDe } from '../utils/usuario';
 
-// Usuario actual fijo; se reemplazará por la sesión cuando exista el Context
-export const USUARIO_ACTUAL = {
-  author: 'Gerald Casas',
-  username: '@GeraldCasas',
-  avatar: 'GC',
-};
+// Texto que se muestra en el feed; también se guarda así en Firestore
+export const textoDeReporte = ({ titulo, descripcion }) =>
+  descripcion ? `${titulo}\n${descripcion}` : titulo;
 
 // Los ids pueden ser número (ejemplos) o string (nanoid), se comparan como texto
 const mismoId = (a, b) => String(a) === String(b);
@@ -50,18 +48,20 @@ const reportesSlice = createSlice({
       reducer(state, action) {
         state.items.unshift(action.payload);
       },
-      prepare({ titulo, descripcion, ubicacion, categoria }) {
+      // autor es el usuario de la sesión; id y creadoEn vienen de Firestore si ya se guardó
+      prepare({ titulo, descripcion, ubicacion, categoria, autor, id, creadoEn }) {
         return {
           payload: {
-            id: nanoid(),
-            creadoEn: new Date().toISOString(),
-            author: USUARIO_ACTUAL.author,
-            username: USUARIO_ACTUAL.username,
-            avatar: USUARIO_ACTUAL.avatar,
+            id: id ?? nanoid(),
+            creadoEn: creadoEn ?? new Date().toISOString(),
+            userId: autor.id,
+            author: autor.nombre,
+            username: handleDe(autor.correo),
+            avatar: iniciales(autor.nombre),
             time: 'ahora',
             titulo,
             descripcion,
-            text: descripcion ? `${titulo}\n${descripcion}` : titulo,
+            text: textoDeReporte({ titulo, descripcion }),
             location: ubicacion,
             categoria,
             comments: 0,
@@ -81,10 +81,15 @@ const reportesSlice = createSlice({
     eliminarReporte(state, action) {
       state.items = state.items.filter((r) => !mismoId(r.id, action.payload));
     },
+    // Al cerrar sesión: vuelve a los reportes de ejemplo y descarta los del usuario
+    reiniciarReportes() {
+      return initialState;
+    },
   },
 });
 
-export const { agregarReporte, alternarLike, eliminarReporte } = reportesSlice.actions;
+export const { agregarReporte, alternarLike, eliminarReporte, reiniciarReportes } =
+  reportesSlice.actions;
 
 export const selectReportes = (state) => state.reportes.items;
 export const selectReportePorId = (id) => (state) =>
@@ -92,9 +97,9 @@ export const selectReportePorId = (id) => (state) =>
 
 // Memoizado para devolver el mismo arreglo mientras no cambien los reportes
 const filtrarPorUsuario = createSelector(
-  [selectReportes, (_state, usuario) => usuario],
-  (items, usuario) => items.filter((r) => r.username === usuario)
+  [selectReportes, (_state, userId) => userId],
+  (items, userId) => items.filter((r) => r.userId === userId)
 );
-export const selectReportesDe = (usuario) => (state) => filtrarPorUsuario(state, usuario);
+export const selectReportesDe = (userId) => (state) => filtrarPorUsuario(state, userId);
 
 export default reportesSlice.reducer;

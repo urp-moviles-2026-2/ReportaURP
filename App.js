@@ -13,6 +13,7 @@ import BuscarScreen from './src/screens/BuscarScreen';
 import PerfilScreen from './src/screens/PerfilScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import RegistroScreen from './src/screens/RegistroScreen';
+import MisReportesScreen from './src/screens/MisReportesScreen';
 
 import { store } from './src/store';
 import { SesionProvider, useSesion } from './src/context/SesionContext';
@@ -77,6 +78,11 @@ const RootStack = createNativeStackNavigator({
       if: useEstaLogueado,
       screen: NuevoReporteScreen,
       options: { presentation: 'modal', headerShown: false },
+    },
+    MisReportes: {
+      if: useEstaLogueado,
+      screen: MisReportesScreen,
+      options: { ...headerStyle, title: 'Mis reportes' },
     },
     Login: {
       if: useNoEstaLogueado,

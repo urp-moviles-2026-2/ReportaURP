@@ -12,12 +12,8 @@ import { useRoute, useNavigation } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, typography, spacing, radius, common } from '../theme';
-import {
-  USUARIO_ACTUAL,
-  selectReportePorId,
-  alternarLike,
-  eliminarReporte,
-} from '../store/reportesSlice';
+import { selectReportePorId, alternarLike, eliminarReporte } from '../store/reportesSlice';
+import { useSesion } from '../context/SesionContext';
 
 const capitalizar = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
@@ -28,6 +24,7 @@ export default function DetalleReporteScreen() {
   const dispatch = useDispatch();
   const { width, height } = useWindowDimensions();
   const reporte = useSelector(selectReportePorId(id));
+  const { usuario } = useSesion();
 
   useEffect(() => {
     navigation.setOptions({
@@ -52,7 +49,7 @@ export default function DetalleReporteScreen() {
     );
   }
 
-  const esMio = reporte.username === USUARIO_ACTUAL.username;
+  const esMio = Boolean(usuario) && reporte.userId === usuario.id;
   const avatarEsUrl = typeof reporte.avatar === 'string' && reporte.avatar.startsWith('http');
 
   // Se vuelve primero para no mostrar el aviso de "ya no existe" al borrar

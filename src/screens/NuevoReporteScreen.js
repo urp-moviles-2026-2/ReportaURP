@@ -17,13 +17,17 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, typography, spacing, radius, common } from '../theme';
 import { reporteSchema, reporteVacio, CATEGORIAS } from '../schemas/reporteSchema';
-import { agregarReporte } from '../store/reportesSlice';
+import { agregarReporte, textoDeReporte } from '../store/reportesSlice';
+import { crearReporte } from '../services/reportes';
+import { useSesion } from '../context/SesionContext';
+import { iniciales, handleDe } from '../utils/usuario';
 import FormField from '../components/FormField';
 import ChipSelectField from '../components/ChipSelectField';
 
 export default function NuevoReporteScreen() {
   const navigation = useNavigation();
   const dispatch = useDispatch();
+  const { usuario } = useSesion();
   const descripcionRef = useRef(null);
   const ubicacionRef = useRef(null);
 
@@ -32,7 +36,8 @@ export default function NuevoReporteScreen() {
     handleSubmit,
     reset,
     watch,
-    formState: { isSubmitting },
+    setError,
+    formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(reporteSchema),
     defaultValues: reporteVacio,
@@ -42,12 +47,27 @@ export default function NuevoReporteScreen() {
 
   const descripcion = watch('descripcion');
 
-  const onSubmit = (datos) => {
-    console.log('Publicar reporte:', datos);
-    dispatch(agregarReporte(datos));
-    Alert.alert('Reporte enviado', 'Tu reporte se registró correctamente.');
-    reset();
-    navigation.goBack();
+  // Primero se guarda en el servidor; solo si sale bien se agrega al feed.
+  // Si falla, el formulario conserva lo escrito para reintentar
+  const onSubmit = async (datos) => {
+    try {
+      const creado = await crearReporte({
+        texto: textoDeReporte(datos),
+        ubicacion: datos.ubicacion,
+        categoria: datos.categoria,
+      });
+      dispatch(
+        agregarReporte({ ...datos, id: creado.id, creadoEn: creado.creadoEn, autor: usuario })
+      );
+      Alert.alert('Reporte enviado', 'Tu reporte se registró correctamente.');
+      reset();
+      navigation.goBack();
+    } catch (error) {
+      console.log('Error al publicar reporte:', error?.code ?? error);
+      setError('root', {
+        message: 'No se pudo publicar el reporte. Revisa tu conexión e inténtalo de nuevo.',
+      });
+    }
   };
 
   return (
@@ -76,7 +96,7 @@ export default function NuevoReporteScreen() {
                 isSubmitting ? styles.publishTextDisabled : styles.publishTextActive,
               ]}
             >
-              Publicar
+              {isSubmitting ? 'Publicando...' : 'Publicar'}
             </Text>
           </Pressable>
         </View>
@@ -88,13 +108,21 @@ export default function NuevoReporteScreen() {
         >
           <View style={[common.row, { marginBottom: spacing.md }]}>
             <View style={[common.avatarSm, { backgroundColor: '#F7B731' }]}>
-              <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 13 }}>GC</Text>
+              <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 13 }}>
+                {iniciales(usuario?.nombre)}
+              </Text>
             </View>
             <View style={{ marginLeft: spacing.sm }}>
-              <Text style={typography.label}>Gerald Casas</Text>
-              <Text style={typography.caption}>@GeraldCasas</Text>
+              <Text style={typography.label}>{usuario?.nombre}</Text>
+              <Text style={typography.caption}>{handleDe(usuario?.correo)}</Text>
             </View>
           </View>
+
+          {errors.root ? (
+            <Text style={styles.rootError} accessibilityRole="alert">
+              {errors.root.message}
+            </Text>
+          ) : null}
 
           <FormField
             control={control}
@@ -204,6 +232,11 @@ const styles = StyleSheet.create({
   },
   bodyContent: {
     padding: spacing.md,
+  },
+  rootError: {
+    ...typography.bodySmall,
+    color: colors.danger,
+    marginBottom: spacing.md,
   },
   bottomToolbar: {
     flexDirection: 'row',

@@ -5,24 +5,19 @@ import { useDispatch, useSelector } from 'react-redux';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, typography, spacing, radius, common } from '../theme';
 import { useSesion } from '../context/SesionContext';
-import { USUARIO_ACTUAL, selectReportesDe, alternarLike } from '../store/reportesSlice';
-
-// 'Ana María Pérez' -> 'AM'
-const iniciales = (nombre) =>
-  nombre
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((parte) => parte[0].toUpperCase())
-    .join('');
+import { useCerrarSesion } from '../hooks/useCerrarSesion';
+import { selectReportesDe, alternarLike } from '../store/reportesSlice';
+import { iniciales } from '../utils/usuario';
 
 export default function PerfilScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const dispatch = useDispatch();
-  const { usuario, cerrarSesion } = useSesion();
-  const reportes = useSelector(selectReportesDe(USUARIO_ACTUAL.username));
+  const { usuario } = useSesion();
+  const cerrarSesion = useCerrarSesion();
+  // Reportes publicados en esta sesión (store); los del servidor están en Mis reportes
+  const reportes = useSelector(selectReportesDe(usuario?.id));
 
   const confirmarCierre = () =>
     Alert.alert('Cerrar sesión', '¿Seguro que quieres salir de tu cuenta?', [
@@ -49,7 +44,7 @@ export default function PerfilScreen() {
       <View style={styles.profileBody}>
         {/* Avatar redondo */}
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{iniciales(usuario?.nombre ?? '')}</Text>
+          <Text style={styles.avatarText}>{iniciales(usuario?.nombre)}</Text>
         </View>
 
         {/* Nombre y correo de la sesión; usuario es null un instante al cerrar sesión */}
@@ -82,6 +77,14 @@ export default function PerfilScreen() {
             <Text style={styles.actionBtnText}>Compartir perfil</Text>
           </Pressable>
         </View>
+
+        <Pressable
+          style={[styles.misReportesBtn, common.row]}
+          onPress={() => navigation.navigate('MisReportes')}
+        >
+          <Ionicons name="document-text-outline" size={18} color={colors.primary} />
+          <Text style={styles.misReportesBtnText}>Mis reportes</Text>
+        </Pressable>
 
         <Pressable style={styles.logoutBtn} onPress={confirmarCierre}>
           <Ionicons name="log-out-outline" size={18} color={colors.danger} />
@@ -233,6 +236,20 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: colors.textPrimary,
+  },
+  misReportesBtn: {
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingVertical: 8,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    marginBottom: spacing.sm,
+  },
+  misReportesBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.primary,
   },
   logoutBtn: {
     flexDirection: 'row',
