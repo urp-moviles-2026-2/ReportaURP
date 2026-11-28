@@ -1,3 +1,4 @@
+import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { createStaticNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -11,6 +12,7 @@ import NuevoReporteScreen from './src/screens/NuevoReporteScreen';
 import BuscarScreen from './src/screens/BuscarScreen';
 import PerfilScreen from './src/screens/PerfilScreen';
 import LoginScreen from './src/screens/LoginScreen';
+import RegistroScreen from './src/screens/RegistroScreen';
 
 import { store } from './src/store';
 import { SesionProvider, useSesion } from './src/context/SesionContext';
@@ -65,8 +67,8 @@ const Tabs = createBottomTabNavigator({
 });
 
 // Condiciones para la API estática: la app principal solo existe con sesión
-const useEstaLogueado = () => useSesion().estaLogueado;
-const useNoEstaLogueado = () => !useSesion().estaLogueado;
+const useEstaLogueado = () => useSesion().estado === 'conSesion';
+const useNoEstaLogueado = () => useSesion().estado === 'sinSesion';
 
 const RootStack = createNativeStackNavigator({
   screens: {
@@ -81,19 +83,48 @@ const RootStack = createNativeStackNavigator({
       screen: LoginScreen,
       options: { headerShown: false },
     },
+    Registro: {
+      if: useNoEstaLogueado,
+      screen: RegistroScreen,
+      options: { headerShown: false },
+    },
   },
 });
 
 const Navigation = createStaticNavigation(RootStack);
+
+// Mientras Firebase restaura la sesión guardada no se muestra ni Login ni la app
+function Raiz() {
+  const { estado } = useSesion();
+
+  if (estado === 'cargando') {
+    return (
+      <View style={styles.splash}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
+  return <Navigation />;
+}
 
 export default function App() {
   return (
     <SafeAreaProvider>
       <Provider store={store}>
         <SesionProvider>
-          <Navigation />
+          <Raiz />
         </SesionProvider>
       </Provider>
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  splash: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.bgScreen,
+  },
+});

@@ -1,152 +1,132 @@
-import { useState } from 'react';
+import { useRef } from 'react';
 import {
   View,
   Text,
-  TextInput,
   Pressable,
   StyleSheet,
   ScrollView,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { colors, spacing, radius, common } from '../theme';
+import { colors, typography, spacing, radius, common } from '../theme';
 import { useSesion } from '../context/SesionContext';
+import { mensajeDeAuth } from '../services/auth';
+import { loginSchema, loginVacio } from '../schemas/authSchema';
+import FormField from '../components/FormField';
 
 export default function LoginScreen() {
+  const navigation = useNavigation();
   const { iniciarSesion } = useSesion();
-  const [tab, setTab] = useState('login'); // 'login' | 'register'
-  const [showPassword, setShowPassword] = useState(false);
+  const claveRef = useRef(null);
+
+  const {
+    control,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    resolver: zodResolver(loginSchema),
+    defaultValues: loginVacio,
+    mode: 'onBlur',
+    reValidateMode: 'onChange',
+  });
+
+  // No se navega: si sale bien, el listener de sesión cambia las pantallas
+  const onSubmit = async ({ correo, clave }) => {
+    try {
+      await iniciarSesion(correo, clave);
+    } catch (error) {
+      setError('root', { message: mensajeDeAuth(error) });
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <ScrollView contentContainerStyle={styles.container}>
-        {/* Tarjeta ilustrativa sutil superior (estilo mockup) */}
-        <View style={styles.topCardContainer}>
-          <View style={styles.miniCard}>
-            <View style={common.row}>
-              <View style={[common.avatarSm, { backgroundColor: '#F5A623', width: 28, height: 28 }]}>
-                <Text style={{ fontSize: 10, color: '#FFF', fontWeight: 'bold' }}>URP</Text>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+          {/* Tarjeta ilustrativa superior (estilo mockup) */}
+          <View style={styles.topCardContainer}>
+            <View style={styles.miniCard}>
+              <View style={common.row}>
+                <View style={[common.avatarSm, styles.miniAvatar]}>
+                  <Text style={styles.miniAvatarText}>URP</Text>
+                </View>
+                <View style={{ marginLeft: spacing.sm, flex: 1 }}>
+                  <View style={styles.skeletonLineShort} />
+                </View>
               </View>
-              <View style={{ marginLeft: 8, flex: 1 }}>
-                <View style={styles.skeletonLineShort} />
+              <View style={[styles.skeletonLine, { marginTop: spacing.sm }]} />
+              <View style={[common.row, { marginTop: spacing.sm, gap: spacing.md - 4 }]}>
+                <Ionicons name="heart" size={14} color={colors.danger} />
+                <Ionicons name="chatbubble-outline" size={13} color={colors.textTertiary} />
+                <Ionicons name="share-outline" size={13} color={colors.textTertiary} />
               </View>
-            </View>
-            <View style={[styles.skeletonLine, { marginTop: 8 }]} />
-            <View style={[common.row, { marginTop: 8, gap: 12 }]}>
-              <Ionicons name="heart" size={14} color="#E53935" />
-              <Ionicons name="chatbubble-outline" size={13} color={colors.textTertiary} />
-              <Ionicons name="share-outline" size={13} color={colors.textTertiary} />
             </View>
           </View>
-        </View>
 
-        {/* Título de bienvenida */}
-        <Text style={styles.title}>Bienvenido.</Text>
+          <Text style={styles.title}>Bienvenido.</Text>
 
-        {/* Selector de pestañas: Iniciar sesión / Crear cuenta */}
-        <View style={styles.segmentContainer}>
-          <Pressable
-            style={[styles.segmentBtn, tab === 'login' && styles.segmentBtnActive]}
-            onPress={() => setTab('login')}
-          >
-            <Text
-              style={[
-                styles.segmentText,
-                tab === 'login' ? styles.segmentTextActive : styles.segmentTextInactive,
-              ]}
-            >
-              Iniciar sesión
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={[styles.segmentBtn, tab === 'register' && styles.segmentBtnActive]}
-            onPress={() => setTab('register')}
-          >
-            <Text
-              style={[
-                styles.segmentText,
-                tab === 'register' ? styles.segmentTextActive : styles.segmentTextInactive,
-              ]}
-            >
-              Crear cuenta
-            </Text>
-          </Pressable>
-        </View>
-
-        {/* Campos de texto con íconos */}
-        <View style={styles.inputWrapper}>
-          <Ionicons name="mail-outline" size={18} color={colors.textTertiary} style={{ marginRight: 10 }} />
-          <TextInput
-            style={styles.textInput}
-            placeholder="Correo institucional"
-            placeholderTextColor={colors.textTertiary}
+          <FormField
+            control={control}
+            name="correo"
+            label="Correo"
+            placeholder="tucorreo@urp.edu.pe"
             keyboardType="email-address"
             autoCapitalize="none"
-            underlineColorAndroid="transparent"
+            autoCorrect={false}
+            autoComplete="email"
+            textContentType="emailAddress"
+            returnKeyType="next"
+            onSubmitEditing={() => claveRef.current?.focus()}
           />
-        </View>
 
-        <View style={styles.inputWrapper}>
-          <Ionicons name="lock-closed-outline" size={18} color={colors.textTertiary} style={{ marginRight: 10 }} />
-          <TextInput
-            style={styles.textInput}
-            placeholder="Contraseña"
-            placeholderTextColor={colors.textTertiary}
-            secureTextEntry={!showPassword}
-            underlineColorAndroid="transparent"
+          <FormField
+            ref={claveRef}
+            control={control}
+            name="clave"
+            label="Contraseña"
+            placeholder="Tu contraseña"
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="current-password"
+            textContentType="password"
+            returnKeyType="done"
+            onSubmitEditing={handleSubmit(onSubmit)}
           />
-          <Pressable onPress={() => setShowPassword(!showPassword)} hitSlop={8}>
-            <Ionicons
-              name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-              size={18}
-              color={colors.textTertiary}
-            />
+
+          {errors.root ? (
+            <Text style={styles.rootError} accessibilityRole="alert">
+              {errors.root.message}
+            </Text>
+          ) : null}
+
+          <Pressable
+            style={[common.btnPrimary, styles.submitBtn, isSubmitting && styles.submitBtnDisabled]}
+            onPress={handleSubmit(onSubmit)}
+            disabled={isSubmitting}
+          >
+            <Text style={common.btnPrimaryText}>
+              {isSubmitting ? 'Ingresando...' : 'Entrar a Reporta URP'}
+            </Text>
           </Pressable>
-        </View>
 
-        <Pressable style={{ alignSelf: 'flex-end', marginTop: 4, marginBottom: spacing.lg }}>
-          <Text style={styles.forgotPassword}>¿Olvidaste tu contraseña?</Text>
-        </Pressable>
-
-        {/* Botón principal */}
-        <Pressable
-          style={styles.submitBtn}
-          // Temporal: entra con datos de prueba hasta tener los formularios reales
-          onPress={() =>
-            iniciarSesion({
-              nombre: 'Gerald Casas',
-              correo: 'GeraldCasas@urp.edu.pe',
-              usuario: '@GeraldCasas',
-            })
-          }
-        >
-          <Text style={styles.submitBtnText}>
-            {tab === 'login' ? 'Entrar a Reporta URP →' : 'Registrarme →'}
-          </Text>
-        </Pressable>
-
-        {/* Separador */}
-        <View style={styles.dividerRow}>
-          <View style={styles.dividerLine} />
-          <View style={styles.dividerDot} />
-          <View style={styles.dividerLine} />
-        </View>
-
-        {/* Botones sociales */}
-        <View style={styles.socialRow}>
-          <Pressable style={styles.socialCircleBtn}>
-            <Ionicons name="logo-google" size={18} color="#EA4335" />
-          </Pressable>
-          <Pressable style={styles.socialCircleBtn}>
-            <Ionicons name="logo-apple" size={18} color="#000000" />
-          </Pressable>
-        </View>
-
-        <Text style={styles.termsText}>
-          Al continuar aceptas los <Text style={{ textDecorationLine: 'underline' }}>términos</Text>.
-        </Text>
-      </ScrollView>
+          <View style={styles.linkRow}>
+            <Text style={typography.bodySmall}>¿No tienes cuenta? </Text>
+            <Pressable onPress={() => navigation.navigate('Registro')} hitSlop={8}>
+              <Text style={typography.link}>Crea una</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -155,6 +135,9 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.bgCard,
+  },
+  flex: {
+    flex: 1,
   },
   container: {
     paddingHorizontal: spacing.lg,
@@ -167,10 +150,10 @@ const styles = StyleSheet.create({
   },
   miniCard: {
     width: '80%',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.bgCard,
     borderRadius: radius.md,
     padding: spacing.md,
-    shadowColor: '#000',
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
@@ -178,126 +161,49 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderLight,
   },
+  miniAvatar: {
+    width: 28,
+    height: 28,
+  },
+  miniAvatarText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.textInverse,
+  },
   skeletonLineShort: {
     height: 8,
     width: '50%',
-    backgroundColor: '#EAEAEA',
-    borderRadius: 4,
+    backgroundColor: colors.border,
+    borderRadius: radius.xs,
   },
   skeletonLine: {
     height: 10,
     width: '90%',
-    backgroundColor: '#EAEAEA',
-    borderRadius: 4,
+    backgroundColor: colors.border,
+    borderRadius: radius.xs,
   },
   title: {
+    ...typography.h1,
     fontSize: 32,
-    fontWeight: '800',
-    color: colors.textPrimary,
     marginBottom: spacing.lg,
   },
-  segmentContainer: {
-    flexDirection: 'row',
-    backgroundColor: '#F0EFEA',
-    borderRadius: radius.md,
-    padding: 3,
-    marginBottom: spacing.lg,
-  },
-  segmentBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: radius.md - 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  segmentBtnActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  segmentText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  segmentTextActive: {
-    color: colors.textPrimary,
-  },
-  segmentTextInactive: {
-    color: colors.textTertiary,
-  },
-  inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
+  rootError: {
+    ...typography.bodySmall,
+    color: colors.danger,
     marginBottom: spacing.md,
-    backgroundColor: colors.bgCard,
-  },
-  textInput: {
-    flex: 1,
-    fontSize: 15,
-    color: colors.textPrimary,
-    padding: 0,
-  },
-  forgotPassword: {
-    fontSize: 13,
-    color: '#D9534F',
-    fontWeight: '500',
   },
   submitBtn: {
-    backgroundColor: '#1E1E1E',
-    borderRadius: radius.md,
+    marginTop: spacing.sm,
     paddingVertical: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderRadius: radius.md,
   },
-  submitBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
+  submitBtnDisabled: {
+    opacity: 0.6,
   },
-  dividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginVertical: spacing.lg,
-  },
-  dividerLine: {
-    flex: 1,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.border,
-  },
-  dividerDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.border,
-    marginHorizontal: 12,
-  },
-  socialRow: {
+  linkRow: {
     flexDirection: 'row',
     justifyContent: 'center',
-    gap: spacing.md,
-    marginBottom: spacing.lg,
-  },
-  socialCircleBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: colors.border,
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgCard,
-  },
-  termsText: {
-    textAlign: 'center',
-    fontSize: 11,
-    color: colors.textTertiary,
+    marginTop: spacing.lg,
   },
 });

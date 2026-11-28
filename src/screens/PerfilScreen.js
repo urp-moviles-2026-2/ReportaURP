@@ -1,4 +1,4 @@
-import { View, Text, FlatList, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, Text, FlatList, Pressable, Alert, StyleSheet, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
@@ -7,13 +7,35 @@ import { colors, typography, spacing, radius, common } from '../theme';
 import { useSesion } from '../context/SesionContext';
 import { USUARIO_ACTUAL, selectReportesDe, alternarLike } from '../store/reportesSlice';
 
+// 'Ana María Pérez' -> 'AM'
+const iniciales = (nombre) =>
+  nombre
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((parte) => parte[0].toUpperCase())
+    .join('');
+
 export default function PerfilScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const dispatch = useDispatch();
-  const { cerrarSesion } = useSesion();
+  const { usuario, cerrarSesion } = useSesion();
   const reportes = useSelector(selectReportesDe(USUARIO_ACTUAL.username));
+
+  const confirmarCierre = () =>
+    Alert.alert('Cerrar sesión', '¿Seguro que quieres salir de tu cuenta?', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Salir',
+        style: 'destructive',
+        onPress: () =>
+          cerrarSesion().catch(() =>
+            Alert.alert('No se pudo cerrar sesión', 'Inténtalo de nuevo.')
+          ),
+      },
+    ]);
 
   // DetalleReporte vive dentro de InicioTab
   const abrirDetalle = (id) =>
@@ -27,12 +49,12 @@ export default function PerfilScreen() {
       <View style={styles.profileBody}>
         {/* Avatar redondo */}
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{USUARIO_ACTUAL.avatar}</Text>
+          <Text style={styles.avatarText}>{iniciales(usuario?.nombre ?? '')}</Text>
         </View>
 
-        {/* Nombre y usuario */}
-        <Text style={[typography.h2, { marginTop: spacing.sm }]}>{USUARIO_ACTUAL.author}</Text>
-        <Text style={typography.caption}>{USUARIO_ACTUAL.username}</Text>
+        {/* Nombre y correo de la sesión; usuario es null un instante al cerrar sesión */}
+        <Text style={[typography.h2, { marginTop: spacing.sm }]}>{usuario?.nombre}</Text>
+        <Text style={typography.caption}>{usuario?.correo}</Text>
 
         {/* Biografía */}
         <Text style={[typography.body, { marginTop: spacing.sm, color: colors.textSecondary }]}>
@@ -61,7 +83,7 @@ export default function PerfilScreen() {
           </Pressable>
         </View>
 
-        <Pressable style={styles.logoutBtn} onPress={cerrarSesion}>
+        <Pressable style={styles.logoutBtn} onPress={confirmarCierre}>
           <Ionicons name="log-out-outline" size={18} color={colors.danger} />
           <Text style={styles.logoutBtnText}>Cerrar sesión</Text>
         </Pressable>
