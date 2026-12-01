@@ -8,8 +8,8 @@ export const textoDeReporte = ({ titulo, descripcion }) =>
 // Los ids pueden ser número (ejemplos) o string (nanoid), se comparan como texto
 const mismoId = (a, b) => String(a) === String(b);
 
-const initialState = {
-  items: [
+// Reportes de ejemplo: solo se ven mientras el feed de Firestore está vacío
+const EJEMPLOS = [
     {
       id: 1,
       author: 'Sofia Orbe',
@@ -23,6 +23,7 @@ const initialState = {
       reposts: 11,
       likes: 204,
       liked: false,
+      ejemplo: true,
     },
     {
       id: 42,
@@ -36,9 +37,30 @@ const initialState = {
       reposts: 42,
       likes: 318,
       liked: false,
+      ejemplo: true,
     },
-  ],
-};
+];
+
+const initialState = { items: EJEMPLOS };
+
+// Reporte del servicio -> elemento del feed. liked se calcula con el uid de la sesión
+function aElementoDelFeed(reporte, uid) {
+  return {
+    id: reporte.id,
+    userId: reporte.userId,
+    creadoEn: reporte.creadoEn,
+    author: reporte.autorNombre,
+    username: reporte.autorHandle,
+    avatar: iniciales(reporte.autorNombre),
+    text: reporte.text,
+    location: reporte.location,
+    categoria: reporte.categoria,
+    comments: reporte.comentariosCount,
+    reposts: reporte.repostedBy.length,
+    likes: reporte.likedBy.length,
+    liked: reporte.likedBy.includes(uid),
+  };
+}
 
 const reportesSlice = createSlice({
   name: 'reportes',
@@ -46,6 +68,8 @@ const reportesSlice = createSlice({
   reducers: {
     agregarReporte: {
       reducer(state, action) {
+        // El primer reporte real reemplaza a los de ejemplo
+        state.items = state.items.filter((r) => !r.ejemplo);
         state.items.unshift(action.payload);
       },
       // autor es el usuario de la sesión; id y creadoEn vienen de Firestore si ya se guardó
@@ -72,6 +96,25 @@ const reportesSlice = createSlice({
         };
       },
     },
+    // Reemplaza el feed con lo que llegó de Firestore. Los likes siguen siendo locales
+    // por ahora: se conserva lo que el usuario marcó en esta sesión
+    feedCargado: {
+      reducer(state, action) {
+        const { reportes } = action.payload;
+        if (reportes.length === 0) {
+          state.items = EJEMPLOS;
+          return;
+        }
+        const previos = new Map(state.items.map((r) => [String(r.id), r]));
+        state.items = reportes.map((nuevo) => {
+          const previo = previos.get(String(nuevo.id));
+          return previo ? { ...nuevo, liked: previo.liked, likes: previo.likes } : nuevo;
+        });
+      },
+      prepare(reportes, uid) {
+        return { payload: { reportes: reportes.map((r) => aElementoDelFeed(r, uid)) } };
+      },
+    },
     alternarLike(state, action) {
       const reporte = state.items.find((r) => mismoId(r.id, action.payload));
       if (!reporte) return;
@@ -88,7 +131,7 @@ const reportesSlice = createSlice({
   },
 });
 
-export const { agregarReporte, alternarLike, eliminarReporte, reiniciarReportes } =
+export const { agregarReporte, feedCargado, alternarLike, eliminarReporte, reiniciarReportes } =
   reportesSlice.actions;
 
 export const selectReportes = (state) => state.reportes.items;

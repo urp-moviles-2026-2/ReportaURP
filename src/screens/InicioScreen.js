@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
   FlatList,
   Image,
   Pressable,
+  ActivityIndicator,
+  RefreshControl,
+  Alert,
   StyleSheet,
   useWindowDimensions,
 } from 'react-native';
@@ -14,7 +17,12 @@ import { useDispatch, useSelector } from 'react-redux';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, typography, spacing, radius, common } from '../theme';
 import { getFeedColumns } from '../utils/breakpoints';
-import { selectReportes, alternarLike } from '../store/reportesSlice';
+import { selectReportes, alternarLike, feedCargado } from '../store/reportesSlice';
+import { getFeedReportes } from '../services/reportes';
+import { useSesion } from '../context/SesionContext';
+import { tiempoDe } from '../utils/fecha';
+import { useEliminarReporte } from '../hooks/useEliminarReporte';
+import MenuOpciones from '../components/MenuOpciones';
 
 export default function InicioScreen() {
   const navigation = useNavigation();
@@ -24,6 +32,47 @@ export default function InicioScreen() {
   const posts = useSelector(selectReportes);
   const dispatch = useDispatch();
   const [activeTab, setActiveTab] = useState('paraTi');
+  const { usuario } = useSesion();
+  const uid = usuario?.id;
+  const [estado, setEstado] = useState('cargando'); // 'cargando' | 'error' | 'listo'
+  const [refrescando, setRefrescando] = useState(false);
+  const yaCargoRef = useRef(false);
+  const eliminar = useEliminarReporte();
+  const [idMenu, setIdMenu] = useState(null); // reporte con el menú "..." abierto
+
+  // Feed compartido: los últimos reportes de todas las cuentas
+  const cargar = useCallback(async () => {
+    try {
+      dispatch(feedCargado(await getFeedReportes(), uid));
+      yaCargoRef.current = true;
+      setEstado('listo');
+    } catch (error) {
+      console.log('Error al cargar el feed:', error?.code ?? error);
+      // Si ya había un feed en pantalla se conserva y solo se avisa
+      if (yaCargoRef.current) {
+        Alert.alert('No se pudo actualizar', 'Revisa tu conexión e inténtalo de nuevo.');
+      } else {
+        setEstado('error');
+      }
+    }
+  }, [dispatch, uid]);
+
+  useEffect(() => {
+    cargar();
+  }, [cargar]);
+
+  const reintentar = () => {
+    setEstado('cargando');
+    cargar();
+  };
+
+  const refrescar = async () => {
+    setRefrescando(true);
+    await cargar();
+    setRefrescando(false);
+  };
+
+  const soloEjemplos = posts.length > 0 && posts.every((p) => p.ejemplo);
 
   const renderPost = ({ item }) => (
     <Pressable
@@ -46,12 +95,22 @@ export default function InicioScreen() {
               <Ionicons name="checkmark-circle" size={15} color="#2196F3" style={{ marginLeft: 4 }} />
             )}
             <Text style={[typography.caption, { marginLeft: 6 }]}>
-              {item.username} · {item.time}
+              {item.username} · {tiempoDe(item)}
             </Text>
           </View>
         </View>
 
-        <Ionicons name="ellipsis-horizontal" size={16} color={colors.textTertiary} />
+        {/* Solo el autor ve el menú; los reportes de ejemplo no tienen userId */}
+        {item.userId && item.userId === uid ? (
+          <Pressable
+            onPress={() => setIdMenu(item.id)}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Más opciones"
+          >
+            <Ionicons name="ellipsis-horizontal" size={16} color={colors.textTertiary} />
+          </Pressable>
+        ) : null}
       </View>
 
       <Text style={[typography.body, { marginTop: spacing.sm }]}>{item.text}</Text>
@@ -150,17 +209,64 @@ export default function InicioScreen() {
         </Pressable>
       </View>
 
-      <FlatList
-        key={columns}
-        data={posts}
-        keyExtractor={(item) => String(item.id)}
-        renderItem={renderPost}
-        numColumns={columns}
-        contentContainerStyle={[
-          styles.listContent,
-          { paddingLeft: insets.left, paddingRight: insets.right },
+      {estado === 'cargando' ? (
+        <View style={common.centered}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      ) : estado === 'error' ? (
+        <View style={[common.centered, styles.mensaje]}>
+          <Ionicons name="cloud-offline-outline" size={40} color={colors.textTertiary} />
+          <Text style={[typography.body, styles.textoCentrado]}>
+            No se pudo cargar el feed. Revisa tu conexión.
+          </Text>
+          <Pressable style={[common.btnPrimary, styles.reintentar]} onPress={reintentar}>
+            <Text style={common.btnPrimaryText}>Reintentar</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <FlatList
+          key={columns}
+          data={posts}
+          keyExtractor={(item) => String(item.id)}
+          renderItem={renderPost}
+          numColumns={columns}
+          refreshControl={
+            <RefreshControl
+              refreshing={refrescando}
+              onRefresh={refrescar}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
+            />
+          }
+          ListHeaderComponent={
+            soloEjemplos ? (
+              <View style={styles.avisoEjemplos}>
+                <Text style={typography.bodySmall}>
+                  Aún no hay reportes del campus. Estos son ejemplos; publica el primero con el
+                  botón +.
+                </Text>
+              </View>
+            ) : null
+          }
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingLeft: insets.left, paddingRight: insets.right },
+          ]}
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
+        />
+      )}
+
+      <MenuOpciones
+        visible={idMenu !== null}
+        onClose={() => setIdMenu(null)}
+        opciones={[
+          {
+            etiqueta: 'Eliminar reporte',
+            icono: 'trash-outline',
+            destructiva: true,
+            onPress: () => eliminar(idMenu),
+          },
         ]}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
       />
 
       {/* Botón flotante '+' en la esquina inferior derecha */}
@@ -203,6 +309,22 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingBottom: spacing.xxl * 2,
+  },
+  mensaje: {
+    padding: spacing.xl,
+    gap: spacing.md,
+  },
+  textoCentrado: {
+    textAlign: 'center',
+    color: colors.textSecondary,
+  },
+  reintentar: {
+    paddingHorizontal: spacing.lg,
+  },
+  avisoEjemplos: {
+    backgroundColor: colors.secondaryLight,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
   },
   postCard: {
     flex: 1,

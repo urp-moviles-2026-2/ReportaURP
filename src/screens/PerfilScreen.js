@@ -5,6 +5,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, typography, spacing, radius, common } from '../theme';
 import { useSesion } from '../context/SesionContext';
+import { tiempoDe } from '../utils/fecha';
 import { useCerrarSesion } from '../hooks/useCerrarSesion';
 import { selectReportesDe, alternarLike } from '../store/reportesSlice';
 import { iniciales } from '../utils/usuario';
@@ -120,7 +121,7 @@ export default function PerfilScreen() {
               <Ionicons name="checkmark-circle" size={14} color="#2196F3" style={{ marginLeft: 4 }} />
             )}
             <Text style={[typography.caption, { marginLeft: 6 }]}>
-              {item.username} · {item.time}
+              {item.username} · {tiempoDe(item)}
             </Text>
           </View>
         </View>

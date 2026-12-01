@@ -51,11 +51,14 @@ export default function NuevoReporteScreen() {
   // Si falla, el formulario conserva lo escrito para reintentar
   const onSubmit = async (datos) => {
     try {
-      const creado = await crearReporte({
-        texto: textoDeReporte(datos),
-        ubicacion: datos.ubicacion,
-        categoria: datos.categoria,
-      });
+      const creado = await crearReporte(
+        {
+          texto: textoDeReporte(datos),
+          ubicacion: datos.ubicacion,
+          categoria: datos.categoria,
+        },
+        usuario
+      );
       dispatch(
         agregarReporte({ ...datos, id: creado.id, creadoEn: creado.creadoEn, autor: usuario })
       );

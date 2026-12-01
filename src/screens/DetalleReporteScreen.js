@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -12,8 +12,11 @@ import { useRoute, useNavigation } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, typography, spacing, radius, common } from '../theme';
-import { selectReportePorId, alternarLike, eliminarReporte } from '../store/reportesSlice';
+import { selectReportePorId, alternarLike } from '../store/reportesSlice';
 import { useSesion } from '../context/SesionContext';
+import { tiempoDe } from '../utils/fecha';
+import { useEliminarReporte } from '../hooks/useEliminarReporte';
+import MenuOpciones from '../components/MenuOpciones';
 
 const capitalizar = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
@@ -25,21 +28,33 @@ export default function DetalleReporteScreen() {
   const { width, height } = useWindowDimensions();
   const reporte = useSelector(selectReportePorId(id));
   const { usuario } = useSesion();
+  const eliminar = useEliminarReporte();
+  const [menuVisible, setMenuVisible] = useState(false);
+  // Los reportes de ejemplo no tienen userId, así que nunca son del usuario
+  const esMio = Boolean(usuario && reporte?.userId) && reporte.userId === usuario.id;
 
   useEffect(() => {
     navigation.setOptions({
       title: 'Reporte',
       headerRight: () => (
-        <Pressable
-          onPress={() => console.log('compartir reporte', id)}
-          hitSlop={10}
-          style={{ marginRight: 8 }}
-        >
-          <Ionicons name="share-outline" size={22} color={colors.textPrimary} />
-        </Pressable>
+        <View style={[common.row, { gap: spacing.md }]}>
+          <Pressable onPress={() => console.log('compartir reporte', id)} hitSlop={10}>
+            <Ionicons name="share-outline" size={22} color={colors.textPrimary} />
+          </Pressable>
+          {esMio ? (
+            <Pressable
+              onPress={() => setMenuVisible(true)}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Más opciones"
+            >
+              <Ionicons name="ellipsis-horizontal" size={22} color={colors.textPrimary} />
+            </Pressable>
+          ) : null}
+        </View>
       ),
     });
-  }, [navigation, id]);
+  }, [navigation, id, esMio]);
 
   if (!reporte) {
     return (
@@ -49,14 +64,17 @@ export default function DetalleReporteScreen() {
     );
   }
 
-  const esMio = Boolean(usuario) && reporte.userId === usuario.id;
   const avatarEsUrl = typeof reporte.avatar === 'string' && reporte.avatar.startsWith('http');
 
-  // Se vuelve primero para no mostrar el aviso de "ya no existe" al borrar
-  const handleEliminar = () => {
-    navigation.goBack();
-    dispatch(eliminarReporte(reporte.id));
-  };
+  // Se vuelve antes de quitarlo del store para no mostrar el aviso de "ya no existe"
+  const opcionesMenu = [
+    {
+      etiqueta: 'Eliminar reporte',
+      icono: 'trash-outline',
+      destructiva: true,
+      onPress: () => eliminar(reporte.id, { antesDeQuitar: () => navigation.goBack() }),
+    },
+  ];
 
   return (
     <ScrollView style={common.screen} contentContainerStyle={styles.container}>
@@ -74,7 +92,7 @@ export default function DetalleReporteScreen() {
         <View style={{ marginLeft: spacing.sm, flex: 1 }}>
           <Text style={typography.label}>{reporte.author}</Text>
           <Text style={typography.caption}>
-            {reporte.username} · {reporte.time}
+            {reporte.username} · {tiempoDe(reporte)}
           </Text>
         </View>
         {reporte.categoria ? (
@@ -139,15 +157,11 @@ export default function DetalleReporteScreen() {
         </Pressable>
       </View>
 
-      {esMio ? (
-        <>
-          <View style={styles.divider} />
-          <Pressable style={styles.deleteBtn} onPress={handleEliminar}>
-            <Ionicons name="trash-outline" size={20} color={colors.danger} />
-            <Text style={styles.deleteBtnText}>Eliminar</Text>
-          </Pressable>
-        </>
-      ) : null}
+      <MenuOpciones
+        visible={menuVisible}
+        onClose={() => setMenuVisible(false)}
+        opciones={opcionesMenu}
+      />
     </ScrollView>
   );
 }
@@ -187,11 +201,6 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     paddingVertical: spacing.sm,
   },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderLight,
-    marginVertical: spacing.md,
-  },
   locationLine: {
     marginTop: spacing.md,
     gap: 4,
@@ -200,20 +209,5 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: radius.full,
-  },
-  deleteBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.danger,
-    gap: 8,
-  },
-  deleteBtnText: {
-    color: colors.danger,
-    fontSize: 14,
-    fontWeight: '700',
   },
 });

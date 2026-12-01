@@ -12,7 +12,7 @@
 |---------|----------|
 | `src/lib/firebase.js` | Inicializa Firebase con las variables `EXPO_PUBLIC_FIREBASE_*` del `.env`. Exporta `auth` (con persistencia en AsyncStorage) y `db` (Firestore). Si el app ya estaba inicializado por la recarga en caliente, reutiliza la instancia para evitar `auth/already-initialized` |
 | `src/services/auth.js` | Único archivo de servicios que importa `firebase/auth` (además de la inicialización en `src/lib/firebase.js`). Expone `registrar`, `iniciarSesion`, `cerrarSesion`, `escucharSesion`, `obtenerToken` y `mensajeDeAuth` |
-| `src/services/reportes.js` | `getMisReportes()` y `crearReporte()` contra la colección `reportes` de Firestore |
+| `src/services/reportes.js` | `getFeedReportes()`, `getReportesDe(userId)`, `getMisReportes()` y `crearReporte()` contra la colección `reportes` de Firestore |
 | `src/context/SesionContext.js` | Guarda `usuario` y `estado` (`'cargando' \| 'sinSesion' \| 'conSesion'`). Lo actualiza solo el listener de `escucharSesion` |
 | `src/hooks/useCerrarSesion.js` | Cierra la sesión y reinicia el slice `reportes` del store |
 | `src/schemas/authSchema.js` | `loginSchema` y `registroSchema` (Zod) |
@@ -48,26 +48,41 @@ Cómo se mitiga:
 - Las reglas de Firestore validan el token en cada lectura y escritura, así que la app no confía en datos guardados en el teléfono.
 - Mejora futura: escribir un adaptador de persistencia sobre SecureStore y pasarlo a `getReactNativePersistence`. Hay que tener en cuenta que las claves de SecureStore solo aceptan letras, números, `.`, `-` y `_` (las de Firebase llevan `:` y corchetes, así que habría que transformarlas), y que cada valor tiene un límite de 2 KB, que el usuario serializado de Firebase puede superar.
 
-## Recurso protegido
+## Recurso protegido y reglas de Firestore
 
-Los reportes de cada usuario viven en la colección `reportes` de Firestore. Cada documento guarda `{ userId, texto, ubicacion, categoria, creadoEn }`, con `creadoEn` como string ISO. Las reglas solo dejan leer, editar o borrar un reporte a su dueño, y solo dejan crear reportes con el `uid` propio:
+Cada reporte es un documento de la colección `reportes`:
 
-```
-match /reportes/{id} {
-  allow read, update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
-  allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-}
-```
+`{ userId, texto, ubicacion, categoria, creadoEn, autorNombre, autorHandle, likedBy, repostedBy, comentariosCount }`
 
-- **Mis reportes** (desde Perfil) llama a `getMisReportes()`, que consulta `where('userId', '==', uid)`. No usamos `orderBy` porque junto con el `where` pediría un índice compuesto; ordenamos por `creadoEn` en el cliente. Si otra cuenta intentara leer esos reportes, Firestore rechaza la consulta. La pantalla tiene cuatro estados: cargando, error con Reintentar, vacío ("Aún no publicaste reportes") y la lista.
-- **Nuevo Reporte** primero llama a `crearReporte()` (guarda con `userId = auth.currentUser.uid`) y solo si sale bien agrega el reporte al store, con el mismo id del documento. Si falla, muestra el error y conserva lo escrito.
+`creadoEn` es un string ISO. `autorNombre` y `autorHandle` salen del usuario de la sesión al publicar (`handleDe` del correo); `likedBy` y `repostedBy` son listas de uids y empiezan vacías, igual que `comentariosCount` en 0. Los reportes creados antes de este cambio no tienen esos campos: el servicio los completa con valores por defecto ("Usuario URP", listas vacías, 0) para que se vean sin romper.
 
-Lo probamos con dos cuentas: lo que publica la cuenta A no aparece en Mis reportes de la cuenta B.
+### Por qué cambiaron las reglas
+
+Hasta el LAB-06 las reglas solo dejaban leer los reportes propios. Con eso el feed tenía que ser local y nunca se veía lo que publicaban otras cuentas, que es justamente la idea de la app (un feed del campus al estilo de X). Ahora:
+
+- Cualquier usuario con sesión puede **leer** toda la colección `reportes`. Sin sesión no se lee nada.
+- Solo se **crean** reportes con el `uid` propio en `userId`.
+- Solo el **dueño** puede **borrar** su reporte.
+- Otro usuario solo puede **modificar** `likedBy`, `repostedBy` y `comentariosCount` (para likes, reposts y el contador de comentarios). No puede tocar el texto, la ubicación ni el autor.
+- Los comentarios van en la subcolección `reportes/{id}/comentarios`.
+- Los guardados son privados de cada usuario: `usuarios/{uid}/guardados/{reporteId}`.
+
+Las reglas se editan en la consola de Firebase; la app no las cambia.
+
+### Cómo las usa la app
+
+- **Feed (Inicio)** llama a `getFeedReportes()`: `orderBy('creadoEn', 'desc')` y `limit(30)`, sin `where`. Tiene cuatro estados: cargando, error con Reintentar, vacío y la lista, más deslizar hacia abajo para actualizar. Si la colección está vacía se muestran los dos reportes de ejemplo con un aviso; desaparecen al publicar el primero. Si falla una actualización con el feed ya en pantalla, se conserva lo que había y se avisa.
+- **Mis reportes** (desde Perfil) llama a `getMisReportes()`, que es `getReportesDe(uid)` con el usuario de la sesión. No usamos `orderBy` porque junto con el `where` pediría un índice compuesto; ordenamos por `creadoEn` en el cliente. Cuatro estados: cargando, error con Reintentar, vacío ("Aún no publicaste reportes") y la lista.
+- **`getReportesDe(userId)`** queda listo para el perfil de otro usuario.
+- **Eliminar**: el menú de tres puntos (en el header del Detalle y en cada tarjeta del feed) solo aparece en los reportes del usuario de la sesión. Pide confirmación y llama a `borrarReporte(id)` (`deleteDoc`); solo si Firestore lo acepta se quita del store. Si otra cuenta lo intentara, las reglas lo rechazan igual.
+- **Nuevo Reporte** primero llama a `crearReporte()` (guarda con `userId = auth.currentUser.uid` y los datos del autor) y solo si sale bien agrega el reporte al store, con el mismo id del documento, así aparece arriba del feed sin recargar. Si falla, muestra el error y conserva lo escrito.
+
+Lo probamos con dos cuentas: lo que publica la cuenta A aparece en el feed de la cuenta B al actualizar, pero no en Mis reportes de B.
 
 ## Limitaciones que conocemos
 
-- **El feed es local.** Inicio muestra el store de Redux: los dos reportes de ejemplo más lo que publicaste en esta sesión. No se carga de Firestore, así que al reabrir la app tus reportes ya no están en el feed (sí en Mis reportes), y nunca se ven los de otras cuentas, porque las reglas solo dejan leer los propios.
-- **"Eliminar" en el Detalle no borra en Firestore.** Solo quita el reporte del store; en el servidor sigue existiendo y vuelve a aparecer en Mis reportes. Las reglas ya permiten `delete` al dueño, faltaría llamar a `deleteDoc` desde un servicio.
+- **Likes, reposts, guardados y comentarios todavía son locales.** Viven en el store y se pierden al cerrar sesión; las reglas ya permiten guardarlos en Firestore y es el siguiente paso.
+- **El feed trae los últimos 30 reportes**, sin paginación.
 - **Los tokens van en AsyncStorage**, sin cifrar (ver la sección de arriba).
 - Mis reportes no abre el Detalle, porque el Detalle lee del store y un reporte de otra sesión no está ahí.
 - Si se publica sin internet, `addDoc` no responde hasta que vuelve la conexión, así que el botón se queda en "Publicando..." en vez de mostrar el error.
