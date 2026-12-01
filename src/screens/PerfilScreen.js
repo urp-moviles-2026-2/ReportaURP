@@ -86,6 +86,14 @@ export default function PerfilScreen() {
           <Text style={styles.misReportesBtnText}>Mis reportes</Text>
         </Pressable>
 
+        <Pressable
+          style={[styles.misReportesBtn, common.row]}
+          onPress={() => navigation.navigate('Chat')}
+        >
+          <Ionicons name="sparkles-outline" size={18} color={colors.primary} />
+          <Text style={styles.misReportesBtnText}>Asistente IA</Text>
+        </Pressable>
+
         <Pressable style={styles.logoutBtn} onPress={confirmarCierre}>
           <Ionicons name="log-out-outline" size={18} color={colors.danger} />
           <Text style={styles.logoutBtnText}>Cerrar sesión</Text>

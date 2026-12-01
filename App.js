@@ -1,4 +1,4 @@
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 import { createStaticNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -14,6 +14,7 @@ import PerfilScreen from './src/screens/PerfilScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import RegistroScreen from './src/screens/RegistroScreen';
 import MisReportesScreen from './src/screens/MisReportesScreen';
+import ChatScreen from './src/screens/ChatScreen';
 
 import { store } from './src/store';
 import { SesionProvider, useSesion } from './src/context/SesionContext';
@@ -22,7 +23,22 @@ import { colors, headerStyle } from './src/theme';
 const InicioStack = createNativeStackNavigator({
   screenOptions: headerStyle,
   screens: {
-    Inicio: { screen: InicioScreen, options: { title: 'Reporta URP' } },
+    Inicio: {
+      screen: InicioScreen,
+      options: ({ navigation }) => ({
+        title: 'Reporta URP',
+        headerRight: () => (
+          <Pressable
+            onPress={() => navigation.navigate('Chat')}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Asistente IA"
+          >
+            <Ionicons name="sparkles-outline" size={22} color={colors.primary} />
+          </Pressable>
+        ),
+      }),
+    },
     DetalleReporte: { screen: DetalleReporteScreen },
   },
 });
@@ -83,6 +99,12 @@ const RootStack = createNativeStackNavigator({
       if: useEstaLogueado,
       screen: MisReportesScreen,
       options: { ...headerStyle, title: 'Mis reportes' },
+    },
+    // El chat usa el modelo de IA y solo existe con sesión iniciada
+    Chat: {
+      if: useEstaLogueado,
+      screen: ChatScreen,
+      options: { ...headerStyle, title: 'Asistente IA' },
     },
     Login: {
       if: useNoEstaLogueado,
