@@ -15,7 +15,8 @@ const firebaseConfig = {
 // se reutiliza, porque llamar initializeAuth dos veces lanza auth/already-initialized
 const yaIniciada = getApps().length > 0;
 
-const app = yaIniciada ? getApp() : initializeApp(firebaseConfig);
+// Se exporta para servicios que la necesitan (por ejemplo el asistente de IA)
+export const app = yaIniciada ? getApp() : initializeApp(firebaseConfig);
 
 export const auth = yaIniciada
   ? getAuth(app)
