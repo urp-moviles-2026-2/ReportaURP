@@ -9,6 +9,7 @@ import {
   KeyboardAvoidingView,
   ActivityIndicator,
   Alert,
+  Linking,
   StyleSheet,
   useWindowDimensions,
 } from 'react-native';
@@ -34,6 +35,7 @@ import { useAbrirPerfil, autorDeReporte } from '../hooks/useAbrirPerfil';
 import { useTecladoVisible } from '../hooks/useTecladoVisible';
 import MenuOpciones from '../components/MenuOpciones';
 import AccionesReporte from '../components/AccionesReporte';
+import TextoReporte from '../components/TextoReporte';
 
 const MAX_COMENTARIO = 280;
 
@@ -129,6 +131,13 @@ export default function DetalleReporteScreen() {
 
   const avatarEsUrl = typeof reporte.avatar === 'string' && reporte.avatar.startsWith('http');
   const lista = esEjemplo ? comentariosLocales : comentarios;
+
+  const tieneCoordenadas = typeof reporte.lat === 'number' && typeof reporte.lng === 'number';
+  // Con la URL universal de Google Maps el sistema elige la app de mapas o el navegador
+  const abrirMapa = () =>
+    Linking.openURL(
+      `https://www.google.com/maps/search/?api=1&query=${reporte.lat},${reporte.lng}`
+    ).catch(() => Alert.alert('No se pudo abrir el mapa', 'Inténtalo de nuevo.'));
   const abrirAutorDe = (comentario) =>
     abrirPerfil({
       uid: comentario.userId,
@@ -227,7 +236,7 @@ export default function DetalleReporteScreen() {
         </View>
 
         {/* Texto del reporte */}
-        <Text style={[typography.body, { marginTop: spacing.md }]}>{reporte.text}</Text>
+        <TextoReporte texto={reporte.text} detalle style={{ marginTop: spacing.md }} />
 
         {/* Imagen con la ubicación encima; sin imagen, la ubicación va en una línea */}
         {reporte.image ? (
@@ -248,6 +257,19 @@ export default function DetalleReporteScreen() {
             <Ionicons name="location-outline" size={16} color={colors.textSecondary} />
             <Text style={typography.bodySmall}>{reporte.location}</Text>
           </View>
+        ) : null}
+
+        {/* Solo los reportes publicados con "Usar mi ubicación" traen coordenadas */}
+        {tieneCoordenadas ? (
+          <Pressable
+            style={[common.row, styles.verMapa]}
+            onPress={abrirMapa}
+            hitSlop={6}
+            accessibilityRole="link"
+          >
+            <Ionicons name="map-outline" size={16} color={colors.primary} />
+            <Text style={typography.link}>Ver en mapa</Text>
+          </Pressable>
         ) : null}
 
         <AccionesReporte reporte={reporte} onComentar={() => inputRef.current?.focus()} grande />
@@ -366,6 +388,11 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '600',
+  },
+  verMapa: {
+    marginTop: spacing.sm,
+    gap: spacing.xs,
+    alignSelf: 'flex-start',
   },
   locationLine: {
     marginTop: spacing.md,

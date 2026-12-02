@@ -69,6 +69,8 @@ function aElementoDelFeed(reporte) {
     comments: reporte.comentariosCount,
     likedBy: reporte.likedBy,
     repostedBy: reporte.repostedBy,
+    lat: reporte.lat,
+    lng: reporte.lng,
   };
 }
 
@@ -103,7 +105,7 @@ const reportesSlice = createSlice({
         state.items.unshift(action.payload);
       },
       // autor es el usuario de la sesión; id y creadoEn vienen de Firestore si ya se guardó
-      prepare({ titulo, descripcion, ubicacion, categoria, autor, id, creadoEn }) {
+      prepare({ titulo, descripcion, ubicacion, categoria, autor, id, creadoEn, lat, lng }) {
         return {
           payload: {
             id: id ?? nanoid(),
@@ -121,6 +123,8 @@ const reportesSlice = createSlice({
             comments: 0,
             likedBy: [],
             repostedBy: [],
+            lat: lat ?? null,
+            lng: lng ?? null,
           },
         };
       },

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, typography, spacing, common } from '../theme';
 import { getMisReportes } from '../services/reportes';
+import TextoReporte from '../components/TextoReporte';
 
 const capitalizar = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
@@ -67,7 +68,7 @@ export default function MisReportesScreen() {
         ) : null}
       </View>
 
-      <Text style={[typography.body, { marginTop: spacing.sm }]}>{item.text}</Text>
+      <TextoReporte texto={item.text} style={{ marginTop: spacing.sm }} />
 
       {item.location ? (
         <View style={[common.row, styles.ubicacion]}>

@@ -1,8 +1,9 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import {
   View,
   Text,
   Pressable,
+  ActivityIndicator,
   KeyboardAvoidingView,
   ScrollView,
   Alert,
@@ -23,6 +24,7 @@ import { iniciales, handleDe } from '../utils/usuario';
 import FormField from '../components/FormField';
 import ChipSelectField from '../components/ChipSelectField';
 import { useTecladoVisible } from '../hooks/useTecladoVisible';
+import { useUbicacionActual } from '../hooks/useUbicacionActual';
 
 export default function NuevoReporteScreen() {
   const navigation = useNavigation();
@@ -32,12 +34,16 @@ export default function NuevoReporteScreen() {
   const ubicacionRef = useRef(null);
   const insets = useSafeAreaInsets();
   const tecladoVisible = useTecladoVisible();
+  const { buscando, obtener } = useUbicacionActual();
+  // { texto, lat, lng } que puso el GPS en el campo Ubicación
+  const [gps, setGps] = useState(null);
 
   const {
     control,
     handleSubmit,
     reset,
     watch,
+    setValue,
     setError,
     formState: { errors, isSubmitting },
   } = useForm({
@@ -48,6 +54,16 @@ export default function NuevoReporteScreen() {
   });
 
   const descripcion = watch('descripcion');
+  // Si el usuario cambia a mano el texto que puso el GPS, las coordenadas ya no le
+  // corresponden y se descartan
+  const usaGps = Boolean(gps) && watch('ubicacion') === gps.texto;
+
+  const usarMiUbicacion = async () => {
+    const ubicacion = await obtener();
+    if (!ubicacion) return;
+    setGps(ubicacion);
+    setValue('ubicacion', ubicacion.texto, { shouldValidate: true, shouldDirty: true });
+  };
 
   // Primero se guarda en el servidor; solo si sale bien se agrega al feed.
   // Si falla, el formulario conserva lo escrito para reintentar
@@ -58,11 +74,20 @@ export default function NuevoReporteScreen() {
           texto: textoDeReporte(datos),
           ubicacion: datos.ubicacion,
           categoria: datos.categoria,
+          lat: usaGps ? gps.lat : undefined,
+          lng: usaGps ? gps.lng : undefined,
         },
         usuario
       );
       dispatch(
-        agregarReporte({ ...datos, id: creado.id, creadoEn: creado.creadoEn, autor: usuario })
+        agregarReporte({
+          ...datos,
+          id: creado.id,
+          creadoEn: creado.creadoEn,
+          lat: creado.lat,
+          lng: creado.lng,
+          autor: usuario,
+        })
       );
       Alert.alert('Reporte enviado', 'Tu reporte se registró correctamente.');
       reset();
@@ -171,13 +196,25 @@ export default function NuevoReporteScreen() {
           ]}
         >
           <Pressable
-            style={styles.smallIconBtn}
+            style={styles.ubicacionBtn}
             hitSlop={6}
-            onPress={() => ubicacionRef.current?.focus()}
+            onPress={usarMiUbicacion}
+            disabled={buscando}
             accessibilityRole="button"
-            accessibilityLabel="Escribir ubicación"
+            accessibilityState={{ busy: buscando }}
           >
-            <Ionicons name="location-outline" size={20} color={colors.primary} />
+            {buscando ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Ionicons
+                name={usaGps ? 'location' : 'location-outline'}
+                size={18}
+                color={colors.primary}
+              />
+            )}
+            <Text style={styles.ubicacionBtnText}>
+              {buscando ? 'Buscando...' : usaGps ? 'Ubicación del GPS' : 'Usar mi ubicación'}
+            </Text>
           </Pressable>
 
           <Text style={[typography.caption, { color: colors.textTertiary }]}>
@@ -254,12 +291,17 @@ const styles = StyleSheet.create({
     borderTopColor: colors.borderLight,
     backgroundColor: colors.bgCard,
   },
-  smallIconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.sm,
-    backgroundColor: colors.primaryLight,
+  ubicacionBtn: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: spacing.xs,
+    height: 36,
+    paddingHorizontal: spacing.sm + 4,
+    borderRadius: radius.full,
+    backgroundColor: colors.primaryLight,
+  },
+  ubicacionBtnText: {
+    ...typography.label,
+    color: colors.primaryDark,
   },
 });

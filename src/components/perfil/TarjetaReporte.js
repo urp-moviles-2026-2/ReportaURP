@@ -3,6 +3,7 @@ import { colors, typography, spacing, radius, common } from '../../theme';
 import { tiempoDe } from '../../utils/fecha';
 import { useAbrirPerfil, autorDeReporte } from '../../hooks/useAbrirPerfil';
 import AccionesReporte from '../AccionesReporte';
+import TextoReporte from '../TextoReporte';
 
 // Reporte en las listas de los perfiles: autor (abre su perfil), texto y acciones.
 // onAbrir(id, enfocarComentario): cada perfil decide a qué Detalle navegar
@@ -32,7 +33,7 @@ export default function TarjetaReporte({ reporte, onAbrir }) {
         </Text>
       </Pressable>
 
-      <Text style={[typography.body, { marginTop: spacing.sm }]}>{reporte.text}</Text>
+      <TextoReporte texto={reporte.text} style={{ marginTop: spacing.sm }} />
 
       <AccionesReporte reporte={reporte} onComentar={() => abrirDetalle(true)} />
     </Pressable>

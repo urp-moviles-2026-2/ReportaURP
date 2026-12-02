@@ -47,6 +47,9 @@ function mapearReporte(id, datos) {
     likedBy: datos.likedBy ?? [],
     repostedBy: datos.repostedBy ?? [],
     comentariosCount: datos.comentariosCount ?? 0,
+    // Opcionales: solo si el autor usó "Usar mi ubicación" al publicar
+    lat: typeof datos.lat === 'number' ? datos.lat : null,
+    lng: typeof datos.lng === 'number' ? datos.lng : null,
   };
 }
 
@@ -70,8 +73,9 @@ export function getMisReportes() {
   return getReportesDe(uidActual());
 }
 
-// autor: el usuario de la sesión ({ nombre, correo }), para mostrarlo en el feed de otros
-export async function crearReporte({ texto, ubicacion, categoria }, autor) {
+// autor: el usuario de la sesión ({ nombre, correo }), para mostrarlo en el feed de otros.
+// lat y lng son opcionales: sin GPS el reporte se guarda igual, sin esos campos
+export async function crearReporte({ texto, ubicacion, categoria, lat, lng }, autor) {
   // ISO y no Date: el mismo valor va al store, que solo guarda datos serializables
   const datos = {
     userId: uidActual(),
@@ -85,6 +89,10 @@ export async function crearReporte({ texto, ubicacion, categoria }, autor) {
     repostedBy: [],
     comentariosCount: 0,
   };
+  if (typeof lat === 'number' && typeof lng === 'number') {
+    datos.lat = lat;
+    datos.lng = lng;
+  }
   const ref = await addDoc(reportesRef, datos);
   return mapearReporte(ref.id, datos);
 }

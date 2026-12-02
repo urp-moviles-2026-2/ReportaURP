@@ -41,6 +41,7 @@
         comments,      // comentariosCount
         likedBy,       // uids que dieron like
         repostedBy,    // uids que repostearon
+        lat, lng,      // opcionales: null si se publicó sin GPS
         ejemplo,       // true en los dos reportes de ejemplo
         likesBase, repostsBase, // contadores de fábrica de los ejemplos
       },

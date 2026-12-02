@@ -52,9 +52,9 @@ Cómo se mitiga:
 
 Cada reporte es un documento de la colección `reportes`:
 
-`{ userId, texto, ubicacion, categoria, creadoEn, autorNombre, autorHandle, likedBy, repostedBy, comentariosCount }`
+`{ userId, texto, ubicacion, categoria, creadoEn, autorNombre, autorHandle, likedBy, repostedBy, comentariosCount, lat?, lng? }`
 
-`creadoEn` es un string ISO. `autorNombre` y `autorHandle` salen del usuario de la sesión al publicar (`handleDe` del correo); `likedBy` y `repostedBy` son listas de uids y empiezan vacías, igual que `comentariosCount` en 0. Los reportes creados antes de este cambio no tienen esos campos: el servicio los completa con valores por defecto ("Usuario URP", listas vacías, 0) para que se vean sin romper.
+`lat` y `lng` son **opcionales**: solo existen si el autor tocó "Usar mi ubicación" al publicar (ver la sección de ubicación abajo). `creadoEn` es un string ISO. `autorNombre` y `autorHandle` salen del usuario de la sesión al publicar (`handleDe` del correo); `likedBy` y `repostedBy` son listas de uids y empiezan vacías, igual que `comentariosCount` en 0. Los reportes creados antes de este cambio no tienen esos campos: el servicio los completa con valores por defecto ("Usuario URP", listas vacías, 0) para que se vean sin romper.
 
 ### Por qué cambiaron las reglas
 
@@ -84,6 +84,15 @@ Las reglas se editan en la consola de Firebase; la app no las cambia.
 - **Nuevo Reporte** primero llama a `crearReporte()` (guarda con `userId = auth.currentUser.uid` y los datos del autor) y solo si sale bien agrega el reporte al store, con el mismo id del documento, así aparece arriba del feed sin recargar. Si falla, muestra el error y conserva lo escrito.
 
 Lo probamos con dos cuentas: lo que publica la cuenta A aparece en el feed de la cuenta B al actualizar, pero no en Mis reportes de B.
+
+## Ubicación con GPS (opcional)
+
+- Se usa `expo-location`, incluido en Expo Go. En `app.json` su plugin trae el mensaje de permiso: "Reporta URP usa tu ubicación para indicar dónde ocurre la incidencia".
+- La app **no pide la ubicación al abrir**: el permiso en primer plano se pide solo cuando el usuario toca "Usar mi ubicación" en Nuevo reporte (`src/hooks/useUbicacionActual.js`).
+- Con permiso: `getCurrentPositionAsync` con precisión `Balanced` (máximo 15 s de espera) y `reverseGeocodeAsync` para escribir la dirección en el campo Ubicación; si no hay dirección se escribe "Ubicación actual". Las coordenadas se guardan como `lat` y `lng` en el reporte.
+- Sin permiso o si falla el GPS: aviso breve y el campo se escribe a mano. Publicar nunca depende del GPS.
+- Si el usuario cambia a mano el texto que puso el GPS, `lat` y `lng` se descartan, porque ya no corresponden al texto.
+- El Detalle muestra "Ver en mapa" solo si el reporte tiene coordenadas; abre `https://www.google.com/maps/search/?api=1&query=lat,lng` con `Linking.openURL`. Los reportes viejos y los de ejemplo no tienen coordenadas y no muestran nada.
 
 ## Limitaciones que conocemos
 

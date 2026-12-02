@@ -24,6 +24,7 @@ import { tiempoDe } from '../utils/fecha';
 import { useEliminarReporte } from '../hooks/useEliminarReporte';
 import MenuOpciones from '../components/MenuOpciones';
 import AccionesReporte from '../components/AccionesReporte';
+import TextoReporte from '../components/TextoReporte';
 import { useAbrirPerfil, autorDeReporte } from '../hooks/useAbrirPerfil';
 
 export default function InicioScreen() {
@@ -130,7 +131,7 @@ export default function InicioScreen() {
         ) : null}
       </View>
 
-      <Text style={[typography.body, { marginTop: spacing.sm }]}>{item.text}</Text>
+      <TextoReporte texto={item.text} style={{ marginTop: spacing.sm }} />
 
       {!item.image && item.location ? (
         <View style={[common.row, styles.locationLine]}>

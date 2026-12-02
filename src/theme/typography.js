@@ -61,6 +61,25 @@ export const typography = StyleSheet.create({
     fontWeight: '600',
     color: colors.textLink,
   },
+  /* reportes: título destacado y descripción secundaria, como un post de X */
+  tituloReporte: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    lineHeight: 23,
+  },
+  tituloDetalle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    lineHeight: 28,
+  },
+  descripcionReporte: {
+    fontSize: 15,
+    fontWeight: '400',
+    color: colors.textSecondary,
+    lineHeight: 21,
+  },
   sectionHeader: {
     fontSize: 12,
     fontWeight: '700',
