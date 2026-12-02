@@ -24,6 +24,7 @@ import { tiempoDe } from '../utils/fecha';
 import { useEliminarReporte } from '../hooks/useEliminarReporte';
 import MenuOpciones from '../components/MenuOpciones';
 import AccionesReporte from '../components/AccionesReporte';
+import { useAbrirPerfil, autorDeReporte } from '../hooks/useAbrirPerfil';
 
 export default function InicioScreen() {
   const navigation = useNavigation();
@@ -39,6 +40,7 @@ export default function InicioScreen() {
   const [refrescando, setRefrescando] = useState(false);
   const yaCargoRef = useRef(false);
   const eliminar = useEliminarReporte();
+  const abrirPerfil = useAbrirPerfil();
   const [idMenu, setIdMenu] = useState(null); // reporte con el menú "..." abierto
 
   // Feed compartido: los últimos reportes de todas las cuentas
@@ -87,25 +89,33 @@ export default function InicioScreen() {
       onPress={() => navigation.navigate('DetalleReporte', { id: item.id })}
     >
       <View style={common.row}>
-        {typeof item.avatar === 'string' && item.avatar.startsWith('http') ? (
-          <Image source={{ uri: item.avatar }} style={styles.avatarImg} />
-        ) : (
-          <View style={[common.avatarSm, { backgroundColor: '#B8E2F2' }]}>
-            <Text style={{ fontWeight: '700', color: '#1B6B93', fontSize: 12 }}>{item.avatar}</Text>
-          </View>
-        )}
+        {/* Foto y nombre abren el perfil del autor, como en X */}
+        <Pressable
+          style={[common.row, { flex: 1 }]}
+          onPress={() => abrirPerfil(autorDeReporte(item))}
+          accessibilityRole="button"
+          accessibilityLabel={`Perfil de ${item.author}`}
+        >
+          {typeof item.avatar === 'string' && item.avatar.startsWith('http') ? (
+            <Image source={{ uri: item.avatar }} style={styles.avatarImg} />
+          ) : (
+            <View style={[common.avatarSm, { backgroundColor: '#B8E2F2' }]}>
+              <Text style={{ fontWeight: '700', color: '#1B6B93', fontSize: 12 }}>{item.avatar}</Text>
+            </View>
+          )}
 
-        <View style={{ marginLeft: spacing.sm, flex: 1 }}>
-          <View style={common.row}>
-            <Text style={typography.label}>{item.author}</Text>
-            {item.verified && (
-              <Ionicons name="checkmark-circle" size={15} color="#2196F3" style={{ marginLeft: 4 }} />
-            )}
-            <Text style={[typography.caption, { marginLeft: 6 }]}>
-              {item.username} · {tiempoDe(item)}
-            </Text>
+          <View style={{ marginLeft: spacing.sm, flex: 1 }}>
+            <View style={common.row}>
+              <Text style={typography.label}>{item.author}</Text>
+              {item.verified && (
+                <Ionicons name="checkmark-circle" size={15} color="#2196F3" style={{ marginLeft: 4 }} />
+              )}
+              <Text style={[typography.caption, { marginLeft: 6 }]}>
+                {item.username} · {tiempoDe(item)}
+              </Text>
+            </View>
           </View>
-        </View>
+        </Pressable>
 
         {/* Solo el autor ve el menú; los reportes de ejemplo no tienen userId */}
         {item.userId && item.userId === uid ? (

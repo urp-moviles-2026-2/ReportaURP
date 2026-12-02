@@ -15,6 +15,7 @@ import LoginScreen from './src/screens/LoginScreen';
 import RegistroScreen from './src/screens/RegistroScreen';
 import MisReportesScreen from './src/screens/MisReportesScreen';
 import ChatScreen from './src/screens/ChatScreen';
+import PerfilUsuarioScreen from './src/screens/PerfilUsuarioScreen';
 
 import { store } from './src/store';
 import { SesionProvider, useSesion } from './src/context/SesionContext';
@@ -99,6 +100,18 @@ const RootStack = createNativeStackNavigator({
       if: useEstaLogueado,
       screen: MisReportesScreen,
       options: { ...headerStyle, title: 'Mis reportes' },
+    },
+    // Perfil de otro autor, con su propio botón volver sobre el banner
+    PerfilUsuario: {
+      if: useEstaLogueado,
+      screen: PerfilUsuarioScreen,
+      options: { headerShown: false },
+    },
+    // El mismo Detalle, apilado sobre un perfil de otro usuario para volver a él
+    Reporte: {
+      if: useEstaLogueado,
+      screen: DetalleReporteScreen,
+      options: { ...headerStyle, title: 'Reporte' },
     },
     // El chat usa el modelo de IA y solo existe con sesión iniciada
     Chat: {

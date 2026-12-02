@@ -13,6 +13,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useDispatch, useSelector } from 'react-redux';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -29,6 +30,8 @@ import { tiempoDe, tiempoRelativo } from '../utils/fecha';
 import { iniciales, handleDe } from '../utils/usuario';
 import { useEliminarReporte } from '../hooks/useEliminarReporte';
 import { compartirReporte } from '../hooks/useAccionesReporte';
+import { useAbrirPerfil, autorDeReporte } from '../hooks/useAbrirPerfil';
+import { useTecladoVisible } from '../hooks/useTecladoVisible';
 import MenuOpciones from '../components/MenuOpciones';
 import AccionesReporte from '../components/AccionesReporte';
 
@@ -43,6 +46,12 @@ export default function DetalleReporteScreen() {
   const navigation = useNavigation();
   const dispatch = useDispatch();
   const headerHeight = useHeaderHeight();
+  const insets = useSafeAreaInsets();
+  const tecladoVisible = useTecladoVisible();
+  const abrirPerfil = useAbrirPerfil();
+  // Dentro de Inicio la barra de pestañas cubre la zona segura; en la ruta Reporte
+  // (sobre un perfil de otro usuario) no hay pestañas y la caja necesita ese margen
+  const margenInferior = route.name === 'Reporte' && !tecladoVisible ? insets.bottom : 0;
   const { width, height } = useWindowDimensions();
   const reporte = useSelector(selectReportePorId(id));
   const comentariosLocales = useSelector(selectComentariosLocales(id));
@@ -120,6 +129,12 @@ export default function DetalleReporteScreen() {
 
   const avatarEsUrl = typeof reporte.avatar === 'string' && reporte.avatar.startsWith('http');
   const lista = esEjemplo ? comentariosLocales : comentarios;
+  const abrirAutorDe = (comentario) =>
+    abrirPerfil({
+      uid: comentario.userId,
+      nombre: comentario.autorNombre,
+      handle: comentario.autorHandle,
+    });
   const puedeComentar = texto.trim().length > 0;
 
   // Optimista: el comentario aparece al instante y se retira si Firestore lo rechaza
@@ -178,23 +193,30 @@ export default function DetalleReporteScreen() {
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Autor */}
+        {/* Autor: toca la foto o el nombre para abrir su perfil */}
         <View style={common.row}>
-          {avatarEsUrl ? (
-            <Image source={{ uri: reporte.avatar }} style={styles.avatarImg} />
-          ) : (
-            <View style={[common.avatarMd, { backgroundColor: '#B8E2F2' }]}>
-              <Text style={{ fontWeight: '700', color: '#1B6B93', fontSize: 16 }}>
-                {reporte.avatar}
+          <Pressable
+            style={[common.row, { flex: 1 }]}
+            onPress={() => abrirPerfil(autorDeReporte(reporte))}
+            accessibilityRole="button"
+            accessibilityLabel={`Perfil de ${reporte.author}`}
+          >
+            {avatarEsUrl ? (
+              <Image source={{ uri: reporte.avatar }} style={styles.avatarImg} />
+            ) : (
+              <View style={[common.avatarMd, { backgroundColor: '#B8E2F2' }]}>
+                <Text style={{ fontWeight: '700', color: '#1B6B93', fontSize: 16 }}>
+                  {reporte.avatar}
+                </Text>
+              </View>
+            )}
+            <View style={{ marginLeft: spacing.sm, flex: 1 }}>
+              <Text style={typography.label}>{reporte.author}</Text>
+              <Text style={typography.caption}>
+                {reporte.username} · {tiempoDe(reporte)}
               </Text>
             </View>
-          )}
-          <View style={{ marginLeft: spacing.sm, flex: 1 }}>
-            <Text style={typography.label}>{reporte.author}</Text>
-            <Text style={typography.caption}>
-              {reporte.username} · {tiempoDe(reporte)}
-            </Text>
-          </View>
+          </Pressable>
           {reporte.categoria ? (
             <View style={[common.badge, { backgroundColor: colors.primaryLight }]}>
               <Text style={[typography.caption, { color: colors.primary, fontWeight: '700' }]}>
@@ -250,11 +272,20 @@ export default function DetalleReporteScreen() {
         ) : (
           lista.map((c) => (
             <View key={c.id} style={styles.comentario}>
-              <View style={[common.avatarSm, { backgroundColor: colors.secondary }]}>
-                <Text style={styles.inicialesComentario}>{iniciales(c.autorNombre)}</Text>
-              </View>
+              <Pressable
+                onPress={() => abrirAutorDe(c)}
+                accessibilityRole="button"
+                accessibilityLabel={`Perfil de ${c.autorNombre}`}
+              >
+                <View style={[common.avatarSm, { backgroundColor: colors.secondary }]}>
+                  <Text style={styles.inicialesComentario}>{iniciales(c.autorNombre)}</Text>
+                </View>
+              </Pressable>
               <View style={{ flex: 1, marginLeft: spacing.sm }}>
-                <Text style={typography.caption}>
+                <Text
+                  style={typography.caption}
+                  onPress={() => abrirAutorDe(c)}
+                >
                   <Text style={typography.label}>{c.autorNombre}</Text> {c.autorHandle} ·{' '}
                   {tiempoRelativo(c.creadoEn)}
                 </Text>
@@ -265,8 +296,8 @@ export default function DetalleReporteScreen() {
         )}
       </ScrollView>
 
-      {/* Caja de comentario: sube con el teclado. La barra de pestañas ya cubre la zona segura */}
-      <View style={styles.caja}>
+      {/* Caja de comentario: sube con el teclado */}
+      <View style={[styles.caja, { paddingBottom: spacing.sm + margenInferior }]}>
         <TextInput
           ref={inputRef}
           style={styles.input}

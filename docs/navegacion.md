@@ -7,13 +7,16 @@ Raiz (splash mientras `estado === 'cargando'`)
     ├── Main (Tabs)              ← solo con sesión
     │   ├── InicioTab (Stack)
     │   │   ├── Inicio          ← lista de reportes del campus
-    │   │   └── DetalleReporte  ← params: { id }
+    │   │   └── DetalleReporte  ← params: { id, enfocarComentario? }
     │   ├── BuscarTab
     │   │   └── Buscar
     │   └── PerfilTab
     │       └── Perfil
     ├── NuevoReporte (modal)     ← solo con sesión
     ├── MisReportes              ← solo con sesión, con header
+    ├── PerfilUsuario            ← solo con sesión, sin header (volver sobre el banner)
+    ├── Reporte                  ← solo con sesión; el mismo Detalle, sobre PerfilUsuario
+    ├── Chat                     ← solo con sesión
     ├── Login                    ← solo sin sesión
     └── Registro                 ← solo sin sesión
 
@@ -25,6 +28,8 @@ Raiz (splash mientras `estado === 'cargando'`)
 | DetalleReporte | InicioTab (Stack) | Inicio, Perfil | { id, enfocarComentario? } | Reporte leído del store por `id`, con sus acciones, sus comentarios y la caja para responder (se enfoca si se llega desde el icono de comentar). Compartir en el header y, si es tuyo, menú de tres puntos con Eliminar. Si no existe, "Este reporte ya no existe" |
 | Buscar | BuscarTab | tab Buscar | — | Buscador por categoría o zona |
 | Perfil | PerfilTab | tab Perfil | — | Nombre y @usuario de la sesión, Editar perfil (nombre) y Compartir perfil. Sobre el banner: icono del Asistente IA y menú ⋯ con Cerrar sesión. Pestañas Reportes, Reposts, Likes y Guardados leídas de Firestore, que se recargan al enfocar la pantalla |
+| PerfilUsuario | RootStack (solo con sesión) | Foto o nombre del autor en el feed, el Detalle, un comentario o una tarjeta de perfil | { uid, nombre, handle, avatar?, ejemplo? } | Perfil de otra cuenta: botón volver, cabecera con nombre y @handle, y pestañas Reportes y Reposts (Likes y Guardados son privados). Si el autor es el usuario de la sesión se va a la pestaña Perfil. Los autores de ejemplo muestran solo sus reportes locales |
+| Reporte | RootStack (solo con sesión) | Tarjeta en PerfilUsuario | { id, enfocarComentario? } | El mismo `DetalleReporteScreen`, apilado sobre el perfil para que al volver se regrese a él |
 | NuevoReporte | RootStack (modal, solo con sesión) | Inicio, Perfil (botón +) | — | Formulario nuevo reporte; publica en Firestore |
 | MisReportes | RootStack (solo con sesión) | Asistente IA (acción local de navegación) | — | Reportes del usuario pedidos a Firestore, con estados cargando, error con Reintentar, vacío y datos |
 | Login | RootStack (solo sin sesión) | Arranque sin sesión guardada, al cerrar sesión, enlace desde Registro | — | Inicio de sesión con correo y contraseña |
@@ -49,3 +54,12 @@ navigation.navigate('InicioTab', { screen: 'DetalleReporte', params: { id } });
 - Sin sesión solo existen `Login` y `Registro`. Con sesión solo existen `Main`, `NuevoReporte` y `MisReportes`.
 - Login y Registro nunca llaman a `navigate()` después de entrar: cuando Firebase avisa que hay usuario, cambia `estado` y React Navigation cambia las pantallas solo.
 - Cerrar sesión (menú ⋯ del Perfil, con confirmación) usa `useCerrarSesion`: Firebase avisa `null`, desaparecen las pantallas protegidas y vuelve `Login`.
+
+## Perfil de otro usuario
+
+`useAbrirPerfil` (`src/hooks/useAbrirPerfil.js`) decide a dónde ir al tocar un autor:
+
+- Si es el usuario de la sesión: `navigate('Main', { screen: 'PerfilTab' }, { pop: true })`. Con `pop` se vuelve a las pestañas en vez de apilar otra copia de `Main` (en React Navigation 7 `navigate` apila si la ruta no es la actual).
+- Si es otra cuenta: `StackActions.push('PerfilUsuario', params)`, así se pueden encadenar perfiles y volver uno por uno.
+
+Desde una tarjeta de `PerfilUsuario` se abre la ruta `Reporte` (el mismo Detalle en el RootStack) con `push`, para volver al perfil y no al feed.
