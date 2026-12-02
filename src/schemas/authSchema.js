@@ -16,12 +16,15 @@ export const loginSchema = z.object({
 
 export const loginVacio = { correo: '', clave: '' };
 
+// También lo usa Editar perfil
+export const nombreSchema = z
+  .string()
+  .trim()
+  .min(2, 'El nombre debe tener al menos 2 caracteres')
+  .max(40, 'El nombre no puede pasar de 40 caracteres');
+
 const camposRegistro = z.object({
-  nombre: z
-    .string()
-    .trim()
-    .min(2, 'El nombre debe tener al menos 2 caracteres')
-    .max(40, 'El nombre no puede pasar de 40 caracteres'),
+  nombre: nombreSchema,
   correo,
   // Firebase pide mínimo 6; nosotros pedimos 8
   clave: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),

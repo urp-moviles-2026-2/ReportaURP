@@ -46,7 +46,10 @@ const EJEMPLOS = [
 ];
 
 const initialState = {
-  items: EJEMPLOS,
+  items: EJEMPLOS, // el feed, en orden
+  // Reportes que llegaron por el Perfil y no están entre los 30 del feed. Así el like,
+  // el repost y el Detalle funcionan igual con ellos
+  otros: [],
   guardados: [], // ids (texto) de los reportes que guardó el usuario de la sesión
   comentariosLocales: {}, // comentarios de los reportes de ejemplo, por id
 };
@@ -77,9 +80,13 @@ export const interaccionesDe = (reporte, uid) => ({
   reposts: (reporte.repostsBase ?? 0) + reporte.repostedBy.length,
 });
 
+// Primero en el feed y luego en los demás: si está en los dos, manda el del feed
+const buscar = (state, id) =>
+  state.items.find((r) => mismoId(r.id, id)) ?? state.otros.find((r) => mismoId(r.id, id));
+
 // Agrega o quita el uid de una lista; se usa igual para aplicar y para revertir
 function alternarEnLista(state, campo, { id, uid }) {
-  const reporte = state.items.find((r) => mismoId(r.id, id));
+  const reporte = buscar(state, id);
   if (!reporte) return;
   const lista = reporte[campo];
   reporte[campo] = lista.includes(uid) ? lista.filter((u) => u !== uid) : [...lista, uid];
@@ -133,6 +140,24 @@ const reportesSlice = createSlice({
         return { payload: { reportes: reportes.map(aElementoDelFeed) } };
       },
     },
+    // Reportes que trae el Perfil: actualiza los que ya están y guarda el resto en otros
+    reportesRecibidos: {
+      reducer(state, action) {
+        action.payload.forEach((nuevo) => {
+          const enFeed = state.items.findIndex((r) => mismoId(r.id, nuevo.id));
+          if (enFeed !== -1) {
+            state.items[enFeed] = nuevo;
+            return;
+          }
+          const enOtros = state.otros.findIndex((r) => mismoId(r.id, nuevo.id));
+          if (enOtros !== -1) state.otros[enOtros] = nuevo;
+          else state.otros.push(nuevo);
+        });
+      },
+      prepare(reportes) {
+        return { payload: reportes.map(aElementoDelFeed) };
+      },
+    },
     // payload: { id, uid }
     alternarLike(state, action) {
       alternarEnLista(state, 'likedBy', action.payload);
@@ -142,7 +167,7 @@ const reportesSlice = createSlice({
     },
     // payload: { id, cambio } con cambio 1 al comentar y -1 al revertir
     sumarComentarios(state, action) {
-      const reporte = state.items.find((r) => mismoId(r.id, action.payload.id));
+      const reporte = buscar(state, action.payload.id);
       if (reporte) reporte.comments += action.payload.cambio;
     },
     comentarioLocalAgregado(state, action) {
@@ -161,6 +186,7 @@ const reportesSlice = createSlice({
     },
     eliminarReporte(state, action) {
       state.items = state.items.filter((r) => !mismoId(r.id, action.payload));
+      state.otros = state.otros.filter((r) => !mismoId(r.id, action.payload));
     },
     // Al cerrar sesión: vuelve a los ejemplos y descarta lo de la cuenta anterior
     reiniciarReportes() {
@@ -172,6 +198,7 @@ const reportesSlice = createSlice({
 export const {
   agregarReporte,
   feedCargado,
+  reportesRecibidos,
   alternarLike,
   alternarRepost,
   sumarComentarios,
@@ -183,20 +210,23 @@ export const {
 } = reportesSlice.actions;
 
 export const selectReportes = (state) => state.reportes.items;
-export const selectReportePorId = (id) => (state) =>
-  state.reportes.items.find((r) => mismoId(r.id, id));
+export const selectReportePorId = (id) => (state) => buscar(state.reportes, id);
+export const selectGuardados = (state) => state.reportes.guardados;
+
+// Todos los reportes conocidos por id (feed y otros), para armar las listas del Perfil
+export const selectMapaReportes = createSelector(
+  [selectReportes, (state) => state.reportes.otros],
+  (items, otros) => {
+    const mapa = new Map(otros.map((r) => [String(r.id), r]));
+    items.forEach((r) => mapa.set(String(r.id), r));
+    return mapa;
+  }
+);
 export const selectEstaGuardado = (id) => (state) =>
   state.reportes.guardados.includes(String(id));
 
 const SIN_COMENTARIOS = [];
 export const selectComentariosLocales = (id) => (state) =>
   state.reportes.comentariosLocales[String(id)] ?? SIN_COMENTARIOS;
-
-// Memoizado para devolver el mismo arreglo mientras no cambien los reportes
-const filtrarPorUsuario = createSelector(
-  [selectReportes, (_state, userId) => userId],
-  (items, userId) => items.filter((r) => r.userId === userId)
-);
-export const selectReportesDe = (userId) => (state) => filtrarPorUsuario(state, userId);
 
 export default reportesSlice.reducer;

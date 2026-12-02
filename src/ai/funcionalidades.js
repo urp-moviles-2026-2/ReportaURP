@@ -30,7 +30,8 @@ export const FUNCIONALIDADES = [
   {
     id: 'perfil',
     titulo: 'Ver tu perfil y cerrar sesión',
-    descripcion: 'Ver tu nombre y correo, entrar a tus reportes y cerrar la sesión de tu cuenta.',
+    descripcion:
+      'Ver y editar tu nombre, compartir tu perfil, revisar tus reportes, reposts, likes y guardados, y cerrar sesión desde el menú de tres puntos.',
     ruta: 'PerfilTab',
   },
 ];

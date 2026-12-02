@@ -45,6 +45,7 @@
         likesBase, repostsBase, // contadores de fábrica de los ejemplos
       },
     ],
+    otros: [],              // reportes que llegaron por el Perfil y no están en el feed
     guardados: [],          // ids (texto) guardados por el usuario de la sesión
     comentariosLocales: {}, // comentarios de los ejemplos, por id
   },
@@ -61,6 +62,7 @@ Archivo: `src/store/reportesSlice.js`.
 |--------|---------|--------|
 | `agregarReporte` | `{ titulo, descripcion, ubicacion, categoria, autor, id?, creadoEn? }` (lo transforma `prepare`) | Agrega arriba del feed el reporte recién creado en Firestore, con listas vacías y 0 comentarios. Quita los ejemplos |
 | `feedCargado` | lista de reportes del servicio | Reemplaza `items`. Si llega vacía deja los ejemplos |
+| `reportesRecibidos` | lista de reportes del servicio | Actualiza los que ya están y guarda el resto en `otros`, para que like, repost y Detalle funcionen con reportes fuera del feed |
 | `alternarLike`, `alternarRepost` | `{ id, uid }` | Agrega o quita el uid de `likedBy` / `repostedBy`. La misma acción sirve para revertir |
 | `sumarComentarios` | `{ id, cambio }` | Suma 1 al comentar o resta 1 al revertir |
 | `comentarioLocalAgregado` | `{ reporteId, comentario }` | Comentario en un reporte de ejemplo |
@@ -77,7 +79,8 @@ También exporta `textoDeReporte({ titulo, descripcion })` e `interaccionesDe(re
 |----------|----------|
 | `selectReportes` | El arreglo `items` |
 | `selectReportePorId(id)` | El reporte con ese `id` o `undefined`. Compara los ids como texto |
-| `selectReportesDe(userId)` | Los reportes del store con ese `userId`. Memoizado |
+| `selectMapaReportes` | `Map` id → reporte con el feed y `otros` (gana el del feed). Memoizado; lo usa el Perfil |
+| `selectGuardados` | Los ids guardados |
 | `selectEstaGuardado(id)` | Si el usuario guardó ese reporte |
 | `selectComentariosLocales(id)` | Comentarios de un reporte de ejemplo |
 
@@ -91,7 +94,7 @@ También exporta `textoDeReporte({ titulo, descripcion })` e `interaccionesDe(re
 - `InicioScreen` carga el feed y los guardados (`getFeedReportes`, `getGuardados`) y despacha `feedCargado` y `guardadosCargados`.
 - `AccionesReporte` (`src/components/AccionesReporte.js`) es la fila de comentar, repost, like, guardar y compartir; la usan el feed, el Detalle y el Perfil.
 - `DetalleReporteScreen` lee con `selectReportePorId(id)`, carga los comentarios con `getComentarios` y, si el reporte es tuyo, ofrece Eliminar.
-- `PerfilScreen` lee con `selectReportesDe(usuario?.id)`.
+- `PerfilScreen` carga la pestaña activa (`getReportesDe`, `getRepostsDe`, `getLikesDe` o `getReportesGuardados`) al enfocar la pantalla o cambiar de pestaña, despacha `reportesRecibidos` y guarda solo los ids en `useState`. Los reportes salen de `selectMapaReportes` y se filtran al instante: si quitas un like desde la pestaña Likes, desaparece sin recargar.
 - `NuevoReporteScreen` llama a `crearReporte` en Firestore y, si sale bien, despacha `agregarReporte`.
 - `MisReportesScreen` no usa el store: guarda en `useState` lo que devuelve `getMisReportes()` y su estado (`'cargando' | 'error' | 'listo'`).
 - `useCerrarSesion` (`src/hooks/useCerrarSesion.js`) llama a `cerrarSesion()` y luego despacha `reiniciarReportes()`, para que la siguiente cuenta no vea nada de la anterior.

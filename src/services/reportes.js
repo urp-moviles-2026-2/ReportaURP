@@ -4,6 +4,7 @@ import {
   where,
   orderBy,
   limit,
+  getDoc,
   getDocs,
   addDoc,
   doc,
@@ -142,4 +143,29 @@ export async function getGuardados() {
 export function marcarGuardado(reporteId, activo) {
   const ref = doc(guardadosDe(uidActual()), String(reporteId));
   return activo ? setDoc(ref, { creadoEn: new Date().toISOString() }) : deleteDoc(ref);
+}
+
+// Pestañas del Perfil. Sin orderBy: con el array-contains pediría un índice compuesto
+async function getReportesConUid(campo, uid) {
+  const consulta = query(reportesRef, where(campo, 'array-contains', uid));
+  const snapshot = await getDocs(consulta);
+  return snapshot.docs.map((d) => mapearReporte(d.id, d.data())).sort(masRecientePrimero);
+}
+
+export function getRepostsDe(uid) {
+  return getReportesConUid('repostedBy', uid);
+}
+
+export function getLikesDe(uid) {
+  return getReportesConUid('likedBy', uid);
+}
+
+// Los guardados solo tienen el id: se trae cada reporte y se omiten los que ya se borraron
+export async function getReportesGuardados() {
+  const ids = await getGuardados();
+  const snapshots = await Promise.all(ids.map((id) => getDoc(doc(db, 'reportes', id))));
+  return snapshots
+    .filter((d) => d.exists())
+    .map((d) => mapearReporte(d.id, d.data()))
+    .sort(masRecientePrimero);
 }

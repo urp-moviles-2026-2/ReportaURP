@@ -33,6 +33,14 @@ export async function iniciarSesion(correo, clave) {
   return mapearUsuario(user);
 }
 
+// Igual que en registrar: el token nuevo hace que la sesión reciba el nombre cambiado
+export async function actualizarNombre(nombre) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('No hay una sesión activa');
+  await updateProfile(user, { displayName: nombre });
+  await user.getIdToken(true);
+}
+
 export function cerrarSesion() {
   return signOut(auth);
 }
