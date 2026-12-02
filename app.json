@@ -1,15 +1,17 @@
 {
   "expo": {
-    "name": "ReportaURP",
-    "slug": "ReportaURP",
+    "name": "Reporta URP",
+    "slug": "reporta-urp",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "bundleIdentifier": "pe.edu.urp.reportaurp"
     },
     "android": {
+      "package": "pe.edu.urp.reportaurp",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -22,11 +24,21 @@
     },
     "plugins": [
       [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF"
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "Reporta URP usa tu ubicación para indicar dónde ocurre la incidencia"
         }
-      ]
+      ],
+      "expo-font"
     ]
   }
 }
