@@ -74,6 +74,10 @@ Las reglas se editan en la consola de Firebase; la app no las cambia.
 - **Feed (Inicio)** llama a `getFeedReportes()`: `orderBy('creadoEn', 'desc')` y `limit(30)`, sin `where`. Tiene cuatro estados: cargando, error con Reintentar, vacío y la lista, más deslizar hacia abajo para actualizar. Si la colección está vacía se muestran los dos reportes de ejemplo con un aviso; desaparecen al publicar el primero. Si falla una actualización con el feed ya en pantalla, se conserva lo que había y se avisa.
 - **Mis reportes** (desde Perfil) llama a `getMisReportes()`, que es `getReportesDe(uid)` con el usuario de la sesión. No usamos `orderBy` porque junto con el `where` pediría un índice compuesto; ordenamos por `creadoEn` en el cliente. Cuatro estados: cargando, error con Reintentar, vacío ("Aún no publicaste reportes") y la lista.
 - **`getReportesDe(userId)`** queda listo para el perfil de otro usuario.
+- **Like y repost**: `marcarLike` / `marcarRepost` hacen `updateDoc` con `arrayUnion(uid)` o `arrayRemove(uid)` sobre `likedBy` / `repostedBy`, así dos cuentas pueden marcar a la vez sin pisarse.
+- **Comentarios**: `crearComentario` escribe `reportes/{id}/comentarios/{nuevo}` (`userId, autorNombre, autorHandle, texto, creadoEn`) y `comentariosCount: increment(1)` en un mismo `writeBatch`: o entran los dos o ninguno. `getComentarios` los lista por `creadoEn` ascendente.
+- **Guardados**: `marcarGuardado` hace `setDoc` o `deleteDoc` en `usuarios/{uid}/guardados/{reporteId}`; `getGuardados` lee los ids al cargar el feed. Otra cuenta no puede leerlos.
+- Todas son optimistas: la pantalla cambia al instante y se revierte con un aviso si Firestore las rechaza.
 - **Eliminar**: el menú de tres puntos (en el header del Detalle y en cada tarjeta del feed) solo aparece en los reportes del usuario de la sesión. Pide confirmación y llama a `borrarReporte(id)` (`deleteDoc`); solo si Firestore lo acepta se quita del store. Si otra cuenta lo intentara, las reglas lo rechazan igual.
 - **Nuevo Reporte** primero llama a `crearReporte()` (guarda con `userId = auth.currentUser.uid` y los datos del autor) y solo si sale bien agrega el reporte al store, con el mismo id del documento, así aparece arriba del feed sin recargar. Si falla, muestra el error y conserva lo escrito.
 
@@ -81,7 +85,8 @@ Lo probamos con dos cuentas: lo que publica la cuenta A aparece en el feed de la
 
 ## Limitaciones que conocemos
 
-- **Likes, reposts, guardados y comentarios todavía son locales.** Viven en el store y se pierden al cerrar sesión; las reglas ya permiten guardarlos en Firestore y es el siguiente paso.
+- **Los contadores se actualizan al recargar.** Si otra cuenta da like o comenta mientras miras el feed, lo ves al deslizar para actualizar o al reabrir el Detalle; no hay escucha en tiempo real.
+- **Las acciones de los reportes de ejemplo son locales**: no existen en Firestore y se reinician al cerrar sesión.
 - **El feed trae los últimos 30 reportes**, sin paginación.
 - **Los tokens van en AsyncStorage**, sin cifrar (ver la sección de arriba).
 - Mis reportes no abre el Detalle, porque el Detalle lee del store y un reporte de otra sesión no está ahí.

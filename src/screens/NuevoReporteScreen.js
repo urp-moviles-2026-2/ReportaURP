@@ -6,10 +6,9 @@ import {
   KeyboardAvoidingView,
   ScrollView,
   Alert,
-  Platform,
   StyleSheet,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useForm } from 'react-hook-form';
 import { useDispatch } from 'react-redux';
@@ -23,6 +22,7 @@ import { useSesion } from '../context/SesionContext';
 import { iniciales, handleDe } from '../utils/usuario';
 import FormField from '../components/FormField';
 import ChipSelectField from '../components/ChipSelectField';
+import { useTecladoVisible } from '../hooks/useTecladoVisible';
 
 export default function NuevoReporteScreen() {
   const navigation = useNavigation();
@@ -30,6 +30,8 @@ export default function NuevoReporteScreen() {
   const { usuario } = useSesion();
   const descripcionRef = useRef(null);
   const ubicacionRef = useRef(null);
+  const insets = useSafeAreaInsets();
+  const tecladoVisible = useTecladoVisible();
 
   const {
     control,
@@ -74,11 +76,9 @@ export default function NuevoReporteScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      {/* padding también en Android: con edge-to-edge la ventana no se encoge sola */}
+      <KeyboardAvoidingView style={styles.container} behavior="padding">
         {/* Barra superior personalizada: Cancelar a la izquierda, Publicar a la derecha */}
         <View style={styles.topHeader}>
           <Pressable onPress={() => navigation.goBack()} hitSlop={10}>
@@ -163,19 +163,22 @@ export default function NuevoReporteScreen() {
           <ChipSelectField control={control} name="categoria" label="Categoría" options={CATEGORIAS} />
         </ScrollView>
 
-        {/* Barra inferior: íconos pequeños de Galería, Cámara, Ubicación y contador */}
-        <View style={styles.bottomToolbar}>
-          <View style={styles.iconsRow}>
-            <Pressable style={styles.smallIconBtn} hitSlop={6} onPress={() => console.log('Galería')}>
-              <Ionicons name="images-outline" size={20} color={colors.primary} />
-            </Pressable>
-            <Pressable style={styles.smallIconBtn} hitSlop={6} onPress={() => console.log('Cámara')}>
-              <Ionicons name="camera-outline" size={20} color={colors.primary} />
-            </Pressable>
-            <Pressable style={styles.smallIconBtn} hitSlop={6} onPress={() => console.log('Ubicación')}>
-              <Ionicons name="location-outline" size={20} color={colors.primary} />
-            </Pressable>
-          </View>
+        {/* Barra inferior pegada al teclado: ubicación y contador de la descripción */}
+        <View
+          style={[
+            styles.bottomToolbar,
+            { paddingBottom: spacing.sm + 2 + (tecladoVisible ? 0 : insets.bottom) },
+          ]}
+        >
+          <Pressable
+            style={styles.smallIconBtn}
+            hitSlop={6}
+            onPress={() => ubicacionRef.current?.focus()}
+            accessibilityRole="button"
+            accessibilityLabel="Escribir ubicación"
+          >
+            <Ionicons name="location-outline" size={20} color={colors.primary} />
+          </Pressable>
 
           <Text style={[typography.caption, { color: colors.textTertiary }]}>
             {descripcion.length}/300
@@ -250,11 +253,6 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.borderLight,
     backgroundColor: colors.bgCard,
-  },
-  iconsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
   },
   smallIconBtn: {
     width: 38,

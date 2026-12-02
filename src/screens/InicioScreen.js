@@ -17,12 +17,13 @@ import { useDispatch, useSelector } from 'react-redux';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, typography, spacing, radius, common } from '../theme';
 import { getFeedColumns } from '../utils/breakpoints';
-import { selectReportes, alternarLike, feedCargado } from '../store/reportesSlice';
-import { getFeedReportes } from '../services/reportes';
+import { selectReportes, feedCargado, guardadosCargados } from '../store/reportesSlice';
+import { getFeedReportes, getGuardados } from '../services/reportes';
 import { useSesion } from '../context/SesionContext';
 import { tiempoDe } from '../utils/fecha';
 import { useEliminarReporte } from '../hooks/useEliminarReporte';
 import MenuOpciones from '../components/MenuOpciones';
+import AccionesReporte from '../components/AccionesReporte';
 
 export default function InicioScreen() {
   const navigation = useNavigation();
@@ -43,7 +44,13 @@ export default function InicioScreen() {
   // Feed compartido: los últimos reportes de todas las cuentas
   const cargar = useCallback(async () => {
     try {
-      dispatch(feedCargado(await getFeedReportes(), uid));
+      const [reportes, guardados] = await Promise.all([
+        getFeedReportes(),
+        // Si fallan los guardados el feed igual se muestra, sin marcadores
+        getGuardados().catch(() => null),
+      ]);
+      dispatch(feedCargado(reportes));
+      if (guardados) dispatch(guardadosCargados(guardados));
       yaCargoRef.current = true;
       setEstado('listo');
     } catch (error) {
@@ -55,7 +62,7 @@ export default function InicioScreen() {
         setEstado('error');
       }
     }
-  }, [dispatch, uid]);
+  }, [dispatch]);
 
   useEffect(() => {
     cargar();
@@ -133,46 +140,12 @@ export default function InicioScreen() {
         </View>
       )}
 
-      {/* Botones de acción (Comentar, Repost, Like, Guardar, Compartir) */}
-      <View style={[common.rowBetween, { marginTop: spacing.md, paddingHorizontal: spacing.xs }]}>
-        <Pressable
-          style={common.row}
-          hitSlop={8}
-          onPress={() => navigation.navigate('DetalleReporte', { id: item.id })}
-        >
-          <Ionicons name="chatbubble-outline" size={18} color={colors.textSecondary} />
-          <Text style={[typography.caption, { marginLeft: 6 }]}>{item.comments}</Text>
-        </Pressable>
-
-        <Pressable style={common.row} hitSlop={8}>
-          <Ionicons name="repeat-outline" size={19} color={colors.textSecondary} />
-          <Text style={[typography.caption, { marginLeft: 6 }]}>{item.reposts}</Text>
-        </Pressable>
-
-        <Pressable style={common.row} hitSlop={8} onPress={() => dispatch(alternarLike(item.id))}>
-          <Ionicons
-            name={item.liked ? 'heart' : 'heart-outline'}
-            size={19}
-            color={item.liked ? '#E53935' : colors.textSecondary}
-          />
-          <Text
-            style={[
-              typography.caption,
-              { marginLeft: 6, color: item.liked ? '#E53935' : colors.textSecondary },
-            ]}
-          >
-            {item.likes}
-          </Text>
-        </Pressable>
-
-        <Pressable hitSlop={8}>
-          <Ionicons name="bookmark-outline" size={18} color={colors.textSecondary} />
-        </Pressable>
-
-        <Pressable hitSlop={8} onPress={() => console.log('compartir', item.id)}>
-          <Ionicons name="share-outline" size={18} color={colors.textSecondary} />
-        </Pressable>
-      </View>
+      <AccionesReporte
+        reporte={item}
+        onComentar={() =>
+          navigation.navigate('DetalleReporte', { id: item.id, enfocarComentario: true })
+        }
+      />
     </Pressable>
   );
 

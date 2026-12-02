@@ -1,60 +1,114 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
+  TextInput,
   Image,
   Pressable,
   ScrollView,
+  KeyboardAvoidingView,
+  ActivityIndicator,
+  Alert,
   StyleSheet,
   useWindowDimensions,
 } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { useDispatch, useSelector } from 'react-redux';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, typography, spacing, radius, common } from '../theme';
-import { selectReportePorId, alternarLike } from '../store/reportesSlice';
+import {
+  selectReportePorId,
+  selectComentariosLocales,
+  sumarComentarios,
+  comentarioLocalAgregado,
+} from '../store/reportesSlice';
+import { getComentarios, crearComentario } from '../services/reportes';
 import { useSesion } from '../context/SesionContext';
-import { tiempoDe } from '../utils/fecha';
+import { tiempoDe, tiempoRelativo } from '../utils/fecha';
+import { iniciales, handleDe } from '../utils/usuario';
 import { useEliminarReporte } from '../hooks/useEliminarReporte';
+import { compartirReporte } from '../hooks/useAccionesReporte';
 import MenuOpciones from '../components/MenuOpciones';
+import AccionesReporte from '../components/AccionesReporte';
+
+const MAX_COMENTARIO = 280;
 
 const capitalizar = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
 export default function DetalleReporteScreen() {
   const route = useRoute();
   const id = route.params?.id;
+  const enfocarComentario = route.params?.enfocarComentario;
   const navigation = useNavigation();
   const dispatch = useDispatch();
+  const headerHeight = useHeaderHeight();
   const { width, height } = useWindowDimensions();
   const reporte = useSelector(selectReportePorId(id));
+  const comentariosLocales = useSelector(selectComentariosLocales(id));
   const { usuario } = useSesion();
   const eliminar = useEliminarReporte();
   const [menuVisible, setMenuVisible] = useState(false);
+  const inputRef = useRef(null);
+  const scrollRef = useRef(null);
+
+  const esEjemplo = Boolean(reporte?.ejemplo);
   // Los reportes de ejemplo no tienen userId, así que nunca son del usuario
   const esMio = Boolean(usuario && reporte?.userId) && reporte.userId === usuario.id;
+
+  const [comentarios, setComentarios] = useState([]);
+  const [estadoComentarios, setEstadoComentarios] = useState(esEjemplo ? 'listo' : 'cargando');
+  const [texto, setTexto] = useState('');
 
   useEffect(() => {
     navigation.setOptions({
       title: 'Reporte',
-      headerRight: () => (
-        <View style={[common.row, { gap: spacing.md }]}>
-          <Pressable onPress={() => console.log('compartir reporte', id)} hitSlop={10}>
-            <Ionicons name="share-outline" size={22} color={colors.textPrimary} />
-          </Pressable>
-          {esMio ? (
+      headerRight: () =>
+        reporte ? (
+          <View style={[common.row, { gap: spacing.md }]}>
             <Pressable
-              onPress={() => setMenuVisible(true)}
+              onPress={() => compartirReporte(reporte)}
               hitSlop={10}
               accessibilityRole="button"
-              accessibilityLabel="Más opciones"
+              accessibilityLabel="Compartir"
             >
-              <Ionicons name="ellipsis-horizontal" size={22} color={colors.textPrimary} />
+              <Ionicons name="share-outline" size={22} color={colors.textPrimary} />
             </Pressable>
-          ) : null}
-        </View>
-      ),
+            {esMio ? (
+              <Pressable
+                onPress={() => setMenuVisible(true)}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Más opciones"
+              >
+                <Ionicons name="ellipsis-horizontal" size={22} color={colors.textPrimary} />
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null,
     });
-  }, [navigation, id, esMio]);
+  }, [navigation, reporte, esMio]);
+
+  const cargarComentarios = useCallback(async () => {
+    setEstadoComentarios('cargando');
+    try {
+      setComentarios(await getComentarios(id));
+      setEstadoComentarios('listo');
+    } catch (error) {
+      console.log('Error al cargar comentarios:', error?.code ?? error);
+      setEstadoComentarios('error');
+    }
+  }, [id]);
+
+  useEffect(() => {
+    if (!esEjemplo) cargarComentarios();
+  }, [esEjemplo, cargarComentarios]);
+
+  // Desde el icono de comentar: el teclado se abre cuando termina la animación de entrada
+  useEffect(() => {
+    if (!enfocarComentario) return undefined;
+    return navigation.addListener('transitionEnd', () => inputRef.current?.focus());
+  }, [navigation, enfocarComentario]);
 
   if (!reporte) {
     return (
@@ -65,6 +119,42 @@ export default function DetalleReporteScreen() {
   }
 
   const avatarEsUrl = typeof reporte.avatar === 'string' && reporte.avatar.startsWith('http');
+  const lista = esEjemplo ? comentariosLocales : comentarios;
+  const puedeComentar = texto.trim().length > 0;
+
+  // Optimista: el comentario aparece al instante y se retira si Firestore lo rechaza
+  const comentar = async () => {
+    const limpio = texto.trim();
+    if (!limpio) return;
+    const temporal = {
+      id: `temporal-${Date.now()}`,
+      userId: usuario.id,
+      autorNombre: usuario.nombre,
+      autorHandle: handleDe(usuario.correo),
+      texto: limpio,
+      creadoEn: new Date().toISOString(),
+    };
+    setTexto('');
+    dispatch(sumarComentarios({ id: reporte.id, cambio: 1 }));
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+
+    if (esEjemplo) {
+      dispatch(comentarioLocalAgregado({ reporteId: reporte.id, comentario: temporal }));
+      return;
+    }
+
+    setComentarios((previos) => [...previos, temporal]);
+    try {
+      const guardado = await crearComentario(reporte.id, limpio, usuario);
+      setComentarios((previos) => previos.map((c) => (c.id === temporal.id ? guardado : c)));
+    } catch (error) {
+      console.log('Error al comentar:', error?.code ?? error);
+      setComentarios((previos) => previos.filter((c) => c.id !== temporal.id));
+      dispatch(sumarComentarios({ id: reporte.id, cambio: -1 }));
+      setTexto(limpio);
+      Alert.alert('No se pudo publicar tu comentario', 'Revisa tu conexión e inténtalo de nuevo.');
+    }
+  };
 
   // Se vuelve antes de quitarlo del store para no mostrar el aviso de "ya no existe"
   const opcionesMenu = [
@@ -77,84 +167,129 @@ export default function DetalleReporteScreen() {
   ];
 
   return (
-    <ScrollView style={common.screen} contentContainerStyle={styles.container}>
-      {/* Autor */}
-      <View style={common.row}>
-        {avatarEsUrl ? (
-          <Image source={{ uri: reporte.avatar }} style={styles.avatarImg} />
-        ) : (
-          <View style={[common.avatarMd, { backgroundColor: '#B8E2F2' }]}>
-            <Text style={{ fontWeight: '700', color: '#1B6B93', fontSize: 16 }}>
-              {reporte.avatar}
+    <KeyboardAvoidingView
+      style={common.screen}
+      behavior="padding"
+      keyboardVerticalOffset={headerHeight}
+    >
+      <ScrollView
+        ref={scrollRef}
+        style={styles.scroll}
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Autor */}
+        <View style={common.row}>
+          {avatarEsUrl ? (
+            <Image source={{ uri: reporte.avatar }} style={styles.avatarImg} />
+          ) : (
+            <View style={[common.avatarMd, { backgroundColor: '#B8E2F2' }]}>
+              <Text style={{ fontWeight: '700', color: '#1B6B93', fontSize: 16 }}>
+                {reporte.avatar}
+              </Text>
+            </View>
+          )}
+          <View style={{ marginLeft: spacing.sm, flex: 1 }}>
+            <Text style={typography.label}>{reporte.author}</Text>
+            <Text style={typography.caption}>
+              {reporte.username} · {tiempoDe(reporte)}
             </Text>
           </View>
-        )}
-        <View style={{ marginLeft: spacing.sm, flex: 1 }}>
-          <Text style={typography.label}>{reporte.author}</Text>
-          <Text style={typography.caption}>
-            {reporte.username} · {tiempoDe(reporte)}
-          </Text>
-        </View>
-        {reporte.categoria ? (
-          <View style={[common.badge, { backgroundColor: colors.primaryLight }]}>
-            <Text style={[typography.caption, { color: colors.primary, fontWeight: '700' }]}>
-              {capitalizar(reporte.categoria)}
-            </Text>
-          </View>
-        ) : null}
-      </View>
-
-      {/* Texto del reporte */}
-      <Text style={[typography.body, { marginTop: spacing.md }]}>{reporte.text}</Text>
-
-      {/* Imagen con la ubicación encima; sin imagen, la ubicación va en una línea */}
-      {reporte.image ? (
-        <View style={styles.imageBox}>
-          <Image
-            source={{ uri: reporte.image }}
-            style={[styles.image, { height: Math.min(width, height) * 0.6 }]}
-          />
-          {reporte.location ? (
-            <View style={styles.locationPill}>
-              <Ionicons name="location" size={13} color="#FFF" style={{ marginRight: 4 }} />
-              <Text style={styles.locationText}>{reporte.location}</Text>
+          {reporte.categoria ? (
+            <View style={[common.badge, { backgroundColor: colors.primaryLight }]}>
+              <Text style={[typography.caption, { color: colors.primary, fontWeight: '700' }]}>
+                {capitalizar(reporte.categoria)}
+              </Text>
             </View>
           ) : null}
         </View>
-      ) : reporte.location ? (
-        <View style={[common.row, styles.locationLine]}>
-          <Ionicons name="location-outline" size={16} color={colors.textSecondary} />
-          <Text style={typography.bodySmall}>{reporte.location}</Text>
-        </View>
-      ) : null}
 
-      {/* Métricas e interacción */}
-      <View style={[common.rowBetween, styles.statsRow]}>
-        <Pressable
-          style={common.row}
-          onPress={() => dispatch(alternarLike(reporte.id))}
-          hitSlop={8}
-        >
-          <Ionicons
-            name={reporte.liked ? 'heart' : 'heart-outline'}
-            size={22}
-            color={reporte.liked ? '#E53935' : colors.textSecondary}
-          />
-          <Text style={[typography.caption, { marginLeft: 6, fontWeight: '600' }]}>
-            {reporte.likes} likes
+        {/* Texto del reporte */}
+        <Text style={[typography.body, { marginTop: spacing.md }]}>{reporte.text}</Text>
+
+        {/* Imagen con la ubicación encima; sin imagen, la ubicación va en una línea */}
+        {reporte.image ? (
+          <View style={styles.imageBox}>
+            <Image
+              source={{ uri: reporte.image }}
+              style={[styles.image, { height: Math.min(width, height) * 0.6 }]}
+            />
+            {reporte.location ? (
+              <View style={styles.locationPill}>
+                <Ionicons name="location" size={13} color="#FFF" style={{ marginRight: 4 }} />
+                <Text style={styles.locationText}>{reporte.location}</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : reporte.location ? (
+          <View style={[common.row, styles.locationLine]}>
+            <Ionicons name="location-outline" size={16} color={colors.textSecondary} />
+            <Text style={typography.bodySmall}>{reporte.location}</Text>
+          </View>
+        ) : null}
+
+        <AccionesReporte reporte={reporte} onComentar={() => inputRef.current?.focus()} grande />
+
+        {/* Comentarios */}
+        <View style={styles.divider} />
+        <Text style={[typography.sectionHeader, { marginBottom: spacing.sm }]}>Comentarios</Text>
+
+        {estadoComentarios === 'cargando' ? (
+          <ActivityIndicator color={colors.primary} style={{ marginVertical: spacing.md }} />
+        ) : estadoComentarios === 'error' ? (
+          <View style={styles.avisoComentarios}>
+            <Text style={typography.bodySmall}>No se pudieron cargar los comentarios.</Text>
+            <Pressable onPress={cargarComentarios} hitSlop={8}>
+              <Text style={typography.link}>Reintentar</Text>
+            </Pressable>
+          </View>
+        ) : lista.length === 0 ? (
+          <Text style={[typography.bodySmall, styles.avisoComentarios]}>
+            Aún no hay comentarios. Sé el primero en responder.
           </Text>
-        </Pressable>
+        ) : (
+          lista.map((c) => (
+            <View key={c.id} style={styles.comentario}>
+              <View style={[common.avatarSm, { backgroundColor: colors.secondary }]}>
+                <Text style={styles.inicialesComentario}>{iniciales(c.autorNombre)}</Text>
+              </View>
+              <View style={{ flex: 1, marginLeft: spacing.sm }}>
+                <Text style={typography.caption}>
+                  <Text style={typography.label}>{c.autorNombre}</Text> {c.autorHandle} ·{' '}
+                  {tiempoRelativo(c.creadoEn)}
+                </Text>
+                <Text style={[typography.body, { marginTop: spacing.xxs }]}>{c.texto}</Text>
+              </View>
+            </View>
+          ))
+        )}
+      </ScrollView>
 
-        <View style={common.row}>
-          <Ionicons name="chatbubble-outline" size={20} color={colors.textSecondary} />
-          <Text style={[typography.caption, { marginLeft: 6 }]}>
-            {reporte.comments} comentarios
+      {/* Caja de comentario: sube con el teclado. La barra de pestañas ya cubre la zona segura */}
+      <View style={styles.caja}>
+        <TextInput
+          ref={inputRef}
+          style={styles.input}
+          value={texto}
+          onChangeText={setTexto}
+          placeholder="Publica tu respuesta"
+          placeholderTextColor={colors.textTertiary}
+          maxLength={MAX_COMENTARIO}
+          multiline
+        />
+        <View style={styles.cajaLateral}>
+          <Text style={typography.caption}>
+            {texto.length}/{MAX_COMENTARIO}
           </Text>
+          <Pressable
+            style={[styles.responder, !puedeComentar && styles.responderDeshabilitado]}
+            onPress={comentar}
+            disabled={!puedeComentar}
+            accessibilityRole="button"
+          >
+            <Text style={styles.responderTexto}>Responder</Text>
+          </Pressable>
         </View>
-
-        <Pressable hitSlop={8}>
-          <Ionicons name="bookmark-outline" size={20} color={colors.textSecondary} />
-        </Pressable>
       </View>
 
       <MenuOpciones
@@ -162,11 +297,15 @@ export default function DetalleReporteScreen() {
         onClose={() => setMenuVisible(false)}
         opciones={opcionesMenu}
       />
-    </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  scroll: {
+    flex: 1,
+    backgroundColor: colors.bgCard,
+  },
   container: {
     padding: spacing.md,
     backgroundColor: colors.bgCard,
@@ -197,10 +336,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
-  statsRow: {
-    marginTop: spacing.md,
-    paddingVertical: spacing.sm,
-  },
   locationLine: {
     marginTop: spacing.md,
     gap: 4,
@@ -209,5 +344,58 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: radius.full,
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.borderLight,
+    marginVertical: spacing.md,
+  },
+  avisoComentarios: {
+    paddingVertical: spacing.sm,
+    gap: spacing.xs,
+  },
+  comentario: {
+    flexDirection: 'row',
+    paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderLight,
+  },
+  inicialesComentario: {
+    color: colors.textInverse,
+    fontWeight: '700',
+    fontSize: 12,
+  },
+  caja: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.bgCard,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  input: {
+    ...common.searchBar,
+    flex: 1,
+    maxHeight: 100,
+  },
+  cajaLateral: {
+    alignItems: 'flex-end',
+    gap: spacing.xs,
+  },
+  responder: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radius.full,
+  },
+  responderDeshabilitado: {
+    opacity: 0.4,
+  },
+  responderTexto: {
+    color: colors.textInverse,
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

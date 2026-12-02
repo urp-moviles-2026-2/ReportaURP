@@ -8,12 +8,19 @@ import {
   addDoc,
   doc,
   deleteDoc,
+  setDoc,
+  updateDoc,
+  writeBatch,
+  arrayUnion,
+  arrayRemove,
+  increment,
 } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import { handleDe } from '../utils/usuario';
 
 // Reglas: cualquiera con sesión lee la colección; solo se crean reportes con el uid
-// propio y solo el dueño los borra. Ver docs/autenticacion.md
+// propio y solo el dueño los borra. Los demás solo pueden tocar likedBy, repostedBy y
+// comentariosCount. Ver docs/autenticacion.md
 
 const reportesRef = collection(db, 'reportes');
 const LIMITE_FEED = 30;
@@ -84,4 +91,55 @@ export async function crearReporte({ texto, ubicacion, categoria }, autor) {
 // Las reglas solo dejan borrar al dueño; si no lo es, Firestore rechaza la operación
 export function borrarReporte(id) {
   return deleteDoc(doc(db, 'reportes', String(id)));
+}
+
+// Like y repost: arrayUnion/arrayRemove no pisan lo que marcaron otras cuentas a la vez
+const campoDeLista = (campo, uid, activo) => ({
+  [campo]: activo ? arrayUnion(uid) : arrayRemove(uid),
+});
+
+export function marcarLike(id, activo) {
+  return updateDoc(doc(db, 'reportes', String(id)), campoDeLista('likedBy', uidActual(), activo));
+}
+
+export function marcarRepost(id, activo) {
+  return updateDoc(doc(db, 'reportes', String(id)), campoDeLista('repostedBy', uidActual(), activo));
+}
+
+// Comentarios: subcolección reportes/{id}/comentarios, del más antiguo al más nuevo
+const comentariosDe = (reporteId) => collection(db, 'reportes', String(reporteId), 'comentarios');
+
+export async function getComentarios(reporteId) {
+  const snapshot = await getDocs(query(comentariosDe(reporteId), orderBy('creadoEn', 'asc')));
+  return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+// El comentario y el contador del reporte se escriben juntos: o entran los dos o ninguno
+export async function crearComentario(reporteId, texto, autor) {
+  const ref = doc(comentariosDe(reporteId));
+  const comentario = {
+    userId: uidActual(),
+    autorNombre: autor?.nombre || 'Usuario URP',
+    autorHandle: handleDe(autor?.correo),
+    texto,
+    creadoEn: new Date().toISOString(),
+  };
+  const lote = writeBatch(db);
+  lote.set(ref, comentario);
+  lote.update(doc(db, 'reportes', String(reporteId)), { comentariosCount: increment(1) });
+  await lote.commit();
+  return { id: ref.id, ...comentario };
+}
+
+// Guardados: privados de cada cuenta en usuarios/{uid}/guardados/{reporteId}
+const guardadosDe = (uid) => collection(db, 'usuarios', uid, 'guardados');
+
+export async function getGuardados() {
+  const snapshot = await getDocs(guardadosDe(uidActual()));
+  return snapshot.docs.map((d) => d.id);
+}
+
+export function marcarGuardado(reporteId, activo) {
+  const ref = doc(guardadosDe(uidActual()), String(reporteId));
+  return activo ? setDoc(ref, { creadoEn: new Date().toISOString() }) : deleteDoc(ref);
 }

@@ -1,20 +1,20 @@
 import { View, Text, FlatList, Pressable, Alert, StyleSheet, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { useDispatch, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, typography, spacing, radius, common } from '../theme';
 import { useSesion } from '../context/SesionContext';
 import { tiempoDe } from '../utils/fecha';
 import { useCerrarSesion } from '../hooks/useCerrarSesion';
-import { selectReportesDe, alternarLike } from '../store/reportesSlice';
+import { selectReportesDe } from '../store/reportesSlice';
+import AccionesReporte from '../components/AccionesReporte';
 import { iniciales } from '../utils/usuario';
 
 export default function PerfilScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const dispatch = useDispatch();
   const { usuario } = useSesion();
   const cerrarSesion = useCerrarSesion();
   // Reportes publicados en esta sesión (store); los del servidor están en Mis reportes
@@ -34,8 +34,11 @@ export default function PerfilScreen() {
     ]);
 
   // DetalleReporte vive dentro de InicioTab
-  const abrirDetalle = (id) =>
-    navigation.navigate('InicioTab', { screen: 'DetalleReporte', params: { id } });
+  const abrirDetalle = (id, enfocarComentario = false) =>
+    navigation.navigate('InicioTab', {
+      screen: 'DetalleReporte',
+      params: { id, enfocarComentario },
+    });
 
   const renderHeader = () => (
     <View>
@@ -129,46 +132,7 @@ export default function PerfilScreen() {
 
       <Text style={[typography.body, { marginTop: spacing.sm }]}>{item.text}</Text>
 
-      {/* Acciones */}
-      <View style={[common.rowBetween, { marginTop: spacing.md, paddingHorizontal: spacing.xs }]}>
-        <Pressable
-          style={common.row}
-          hitSlop={8}
-          onPress={() => abrirDetalle(item.id)}
-        >
-          <Ionicons name="chatbubble-outline" size={17} color={colors.textSecondary} />
-          <Text style={[typography.caption, { marginLeft: 6 }]}>{item.comments}</Text>
-        </Pressable>
-
-        <Pressable style={common.row} hitSlop={8}>
-          <Ionicons name="repeat-outline" size={18} color={colors.textSecondary} />
-          <Text style={[typography.caption, { marginLeft: 6 }]}>{item.reposts}</Text>
-        </Pressable>
-
-        <Pressable style={common.row} hitSlop={8} onPress={() => dispatch(alternarLike(item.id))}>
-          <Ionicons
-            name={item.liked ? 'heart' : 'heart-outline'}
-            size={18}
-            color={item.liked ? '#E53935' : colors.textSecondary}
-          />
-          <Text
-            style={[
-              typography.caption,
-              { marginLeft: 6, color: item.liked ? '#E53935' : colors.textSecondary },
-            ]}
-          >
-            {item.likes}
-          </Text>
-        </Pressable>
-
-        <Pressable hitSlop={8}>
-          <Ionicons name="bookmark-outline" size={17} color={colors.textSecondary} />
-        </Pressable>
-
-        <Pressable hitSlop={8}>
-          <Ionicons name="share-outline" size={17} color={colors.textSecondary} />
-        </Pressable>
-      </View>
+      <AccionesReporte reporte={item} onComentar={() => abrirDetalle(item.id, true)} />
     </Pressable>
   );
 

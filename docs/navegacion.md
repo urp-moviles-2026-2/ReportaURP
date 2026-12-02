@@ -22,7 +22,7 @@ Raiz (splash mientras `estado === 'cargando'`)
 | Ruta | Navigator | Se llega desde | Params | Qué muestra |
 |------|-----------|----------------|--------|-------------|
 | Inicio | InicioTab (Stack) | tab Inicio | — | Lista de reportes del campus (store) |
-| DetalleReporte | InicioTab (Stack) | Inicio, Perfil | { id } | Reporte leído del store por `id`; like y, si es tuyo, Eliminar. Si no existe, "Este reporte ya no existe". El título del header es "Reporte" |
+| DetalleReporte | InicioTab (Stack) | Inicio, Perfil | { id, enfocarComentario? } | Reporte leído del store por `id`, con sus acciones, sus comentarios y la caja para responder (se enfoca si se llega desde el icono de comentar). Compartir en el header y, si es tuyo, menú de tres puntos con Eliminar. Si no existe, "Este reporte ya no existe" |
 | Buscar | BuscarTab | tab Buscar | — | Buscador por categoría o zona |
 | Perfil | PerfilTab | tab Perfil | — | Nombre y correo de la sesión, reportes publicados en esta sesión, botones Mis reportes y Cerrar sesión |
 | NuevoReporte | RootStack (modal, solo con sesión) | Inicio, Perfil (botón +) | — | Formulario nuevo reporte; publica en Firestore |

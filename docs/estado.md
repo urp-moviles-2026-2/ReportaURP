@@ -6,7 +6,9 @@
 |------|-----------|---------|
 | Valores y errores de un formulario (React Hook Form) | Local, en la pantalla | Solo los usa esa pantalla y se descartan al enviar |
 | Pestaña activa "Para ti" / "Siguiendo" en Inicio | Local (`useState`) | Es preferencia visual de una sola pantalla |
-| Reportes del feed (incluye likes) | Store (Redux, slice `reportes`) | Lo comparten Inicio, Detalle, Perfil y Nuevo Reporte |
+| Reportes del feed, con sus likes y reposts | Firestore (`reportes`); en la app, store (Redux, slice `reportes`) | Lo comparten Inicio, Detalle, Perfil y Nuevo Reporte. El store es la copia en pantalla y permite los cambios optimistas |
+| Guardados del usuario | Firestore (`usuarios/{uid}/guardados`); en la app, `guardados` del store | Son privados de cada cuenta; se cargan junto con el feed |
+| Comentarios de un reporte | Firestore (`reportes/{id}/comentarios`); en la app, estado local del Detalle | Solo se ven en el Detalle y se piden al abrirlo |
 | Sesión del usuario (`usuario`, `estado`) | Context (`SesionContext`), alimentado por Firebase Auth | La necesitan la navegación y varias pantallas; cambia pocas veces |
 | Reportes del usuario guardados en el servidor | Firestore, colección `reportes`; en la app, estado local de `MisReportesScreen` | Es el recurso protegido: se pide al servidor cada vez que se abre la pantalla |
 
@@ -28,28 +30,28 @@
   reportes: {
     items: [
       {
-        id,            // número (ejemplos) o id del documento en Firestore (nuevos)
+        id,            // número (ejemplos) o id del documento en Firestore
         userId,        // uid del autor; los ejemplos no lo tienen
-        author,        // nombre del autor
-        username,      // @ + parte del correo antes de la @
+        author,        // nombre del autor (autorNombre en Firestore)
+        username,      // @ + parte del correo antes de la @ (autorHandle)
         avatar,        // URL o iniciales
-        time,          // texto relativo, ej. '2 h' o 'ahora'
-        text,          // texto que se muestra en el feed
-        image,         // URL opcional
-        location,      // ubicación del reporte
-        comments, reposts, likes,
-        liked,
-        verified,      // opcional
-        // solo en reportes creados desde el formulario:
-        creadoEn,      // fecha ISO (string, no Date)
-        titulo, descripcion, categoria,
+        creadoEn,      // fecha ISO; los ejemplos traen `time` ya escrito
+        text, location, categoria,
+        image,         // URL opcional (solo ejemplos)
+        comments,      // comentariosCount
+        likedBy,       // uids que dieron like
+        repostedBy,    // uids que repostearon
+        ejemplo,       // true en los dos reportes de ejemplo
+        likesBase, repostsBase, // contadores de fábrica de los ejemplos
       },
     ],
+    guardados: [],          // ids (texto) guardados por el usuario de la sesión
+    comentariosLocales: {}, // comentarios de los ejemplos, por id
   },
 }
 ```
 
-El estado inicial trae dos reportes de ejemplo.
+El contador de likes es `likedBy.length` (más `likesBase` en los ejemplos) y "con like" es `likedBy.includes(uid)`; lo mismo con los reposts. Lo calcula `interaccionesDe(reporte, uid)`.
 
 ## Acciones del slice `reportes`
 
@@ -57,27 +59,39 @@ Archivo: `src/store/reportesSlice.js`.
 
 | Acción | Payload | Efecto |
 |--------|---------|--------|
-| `agregarReporte` | `{ titulo, descripcion, ubicacion, categoria, autor, id?, creadoEn? }` (lo transforma `prepare`) | Crea el reporte con el `id` y `creadoEn` que devolvió Firestore (o nanoid y la fecha actual si no vienen), `userId`, nombre, @usuario e iniciales de `autor` (el usuario de la sesión), `time` 'ahora', `text` con título y descripción y contadores en 0. Lo agrega al inicio de `items` |
-| `alternarLike` | `id` | Invierte `liked` del reporte y suma o resta 1 a `likes` |
-| `eliminarReporte` | `id` | Quita el reporte de `items` (solo en el store, no en Firestore) |
-| `reiniciarReportes` | — | Vuelve al estado inicial con los dos ejemplos. Se usa al cerrar sesión |
+| `agregarReporte` | `{ titulo, descripcion, ubicacion, categoria, autor, id?, creadoEn? }` (lo transforma `prepare`) | Agrega arriba del feed el reporte recién creado en Firestore, con listas vacías y 0 comentarios. Quita los ejemplos |
+| `feedCargado` | lista de reportes del servicio | Reemplaza `items`. Si llega vacía deja los ejemplos |
+| `alternarLike`, `alternarRepost` | `{ id, uid }` | Agrega o quita el uid de `likedBy` / `repostedBy`. La misma acción sirve para revertir |
+| `sumarComentarios` | `{ id, cambio }` | Suma 1 al comentar o resta 1 al revertir |
+| `comentarioLocalAgregado` | `{ reporteId, comentario }` | Comentario en un reporte de ejemplo |
+| `guardadosCargados` | lista de ids | Reemplaza `guardados` con lo que hay en Firestore |
+| `alternarGuardado` | `id` | Agrega o quita el id de `guardados` |
+| `eliminarReporte` | `id` | Quita el reporte de `items` después de borrarlo en Firestore |
+| `reiniciarReportes` | — | Vuelve al estado inicial. Se usa al cerrar sesión |
 
-También exporta `textoDeReporte({ titulo, descripcion })`, que arma el texto del feed. Nuevo Reporte la usa para guardar el mismo texto en Firestore.
+También exporta `textoDeReporte({ titulo, descripcion })` e `interaccionesDe(reporte, uid)`.
 
 ## Selectores
 
 | Selector | Devuelve |
 |----------|----------|
 | `selectReportes` | El arreglo `items` |
-| `selectReportePorId(id)` | El reporte con ese `id` o `undefined`. Compara los ids como texto, porque pueden ser número (ejemplos) o string |
-| `selectReportesDe(userId)` | Los reportes del store con ese `userId`, por ejemplo `useSelector(selectReportesDe(usuario?.id))`. Está memoizado para no crear un arreglo nuevo en cada render |
+| `selectReportePorId(id)` | El reporte con ese `id` o `undefined`. Compara los ids como texto |
+| `selectReportesDe(userId)` | Los reportes del store con ese `userId`. Memoizado |
+| `selectEstaGuardado(id)` | Si el usuario guardó ese reporte |
+| `selectComentariosLocales(id)` | Comentarios de un reporte de ejemplo |
+
+## Acciones optimistas
+
+`useAccionesReporte` (`src/hooks/useAccionesReporte.js`) despacha el cambio al instante y luego llama al servicio (`marcarLike`, `marcarRepost`, `marcarGuardado`). Si Firestore falla, vuelve a despachar la misma acción para dejarlo como estaba y muestra un aviso. En los reportes de ejemplo no llama al servicio. Los comentarios siguen la misma idea en el Detalle: el comentario aparece con un id temporal y se retira si `crearComentario` falla.
 
 ## Uso
 
 - `App.js` envuelve todo con `<Provider store={store}>` y `<SesionProvider>`.
-- `InicioScreen` lee con `useSelector(selectReportes)` y despacha `alternarLike`.
-- `DetalleReporteScreen` lee con `selectReportePorId(id)`, despacha `alternarLike` y, si `reporte.userId` es el del usuario de la sesión, `eliminarReporte`.
-- `PerfilScreen` lee con `selectReportesDe(usuario?.id)` (lo publicado en esta sesión) y despacha `alternarLike`.
+- `InicioScreen` carga el feed y los guardados (`getFeedReportes`, `getGuardados`) y despacha `feedCargado` y `guardadosCargados`.
+- `AccionesReporte` (`src/components/AccionesReporte.js`) es la fila de comentar, repost, like, guardar y compartir; la usan el feed, el Detalle y el Perfil.
+- `DetalleReporteScreen` lee con `selectReportePorId(id)`, carga los comentarios con `getComentarios` y, si el reporte es tuyo, ofrece Eliminar.
+- `PerfilScreen` lee con `selectReportesDe(usuario?.id)`.
 - `NuevoReporteScreen` llama a `crearReporte` en Firestore y, si sale bien, despacha `agregarReporte`.
 - `MisReportesScreen` no usa el store: guarda en `useState` lo que devuelve `getMisReportes()` y su estado (`'cargando' | 'error' | 'listo'`).
 - `useCerrarSesion` (`src/hooks/useCerrarSesion.js`) llama a `cerrarSesion()` y luego despacha `reiniciarReportes()`, para que la siguiente cuenta no vea nada de la anterior.
