@@ -1,13 +1,15 @@
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable, Animated, StyleSheet } from 'react-native';
 import { useSelector } from 'react-redux';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, typography, spacing } from '../theme';
 import { useSesion } from '../context/SesionContext';
 import { interaccionesDe, selectEstaGuardado } from '../store/reportesSlice';
 import { useAccionesReporte } from '../hooks/useAccionesReporte';
+import { useAnimacionIcono } from '../hooks/useAnimacionIcono';
 
 // Fila de acciones de un reporte, la misma en el feed, el Detalle y el Perfil:
-// comentar, repost, like, guardar y compartir
+// comentar, repost, like, guardar y compartir. Repost, like y guardar animan su icono
+// solo cuando el usuario los activa (ver useAnimacionIcono)
 export default function AccionesReporte({ reporte, onComentar, grande = false }) {
   const { usuario } = useSesion();
   const { like, repost, guardar, compartir } = useAccionesReporte();
@@ -29,6 +31,8 @@ export default function AccionesReporte({ reporte, onComentar, grande = false })
         tamano={tamano + 1}
         contador={reposts}
         color={reposteado ? colors.primary : colors.textSecondary}
+        animacion="giro"
+        activo={reposteado}
         onPress={() => repost(reporte)}
         etiqueta={reposteado ? 'Quitar repost' : 'Repostear'}
       />
@@ -37,6 +41,8 @@ export default function AccionesReporte({ reporte, onComentar, grande = false })
         tamano={tamano + 1}
         contador={likes}
         color={conLike ? colors.danger : colors.textSecondary}
+        animacion="rebote"
+        activo={conLike}
         onPress={() => like(reporte)}
         etiqueta={conLike ? 'Quitar me gusta' : 'Me gusta'}
       />
@@ -44,6 +50,8 @@ export default function AccionesReporte({ reporte, onComentar, grande = false })
         icono={guardado ? 'bookmark' : 'bookmark-outline'}
         tamano={tamano}
         color={guardado ? colors.primary : colors.textSecondary}
+        animacion="salto"
+        activo={guardado}
         onPress={() => guardar(reporte, guardado)}
         etiqueta={guardado ? 'Quitar de guardados' : 'Guardar'}
       />
@@ -57,16 +65,40 @@ export default function AccionesReporte({ reporte, onComentar, grande = false })
   );
 }
 
-function Boton({ icono, tamano, contador, color = colors.textSecondary, onPress, etiqueta }) {
+// animacion: tipo de useAnimacionIcono; activo: estado antes de pulsar. Solo se anima
+// el icono (nunca el contador) y solo al pasar de inactivo a activo
+function Boton({
+  icono,
+  tamano,
+  contador,
+  color = colors.textSecondary,
+  onPress,
+  etiqueta,
+  animacion = null,
+  activo = false,
+}) {
+  const { estilo, disparar } = useAnimacionIcono(animacion, activo);
+
+  const pulsar = () => {
+    if (animacion && !activo) disparar();
+    onPress?.();
+  };
+
   return (
     <Pressable
       style={styles.boton}
       hitSlop={8}
-      onPress={onPress}
+      onPress={pulsar}
       accessibilityRole="button"
       accessibilityLabel={etiqueta}
     >
-      <Ionicons name={icono} size={tamano} color={color} />
+      {estilo ? (
+        <Animated.View style={estilo}>
+          <Ionicons name={icono} size={tamano} color={color} />
+        </Animated.View>
+      ) : (
+        <Ionicons name={icono} size={tamano} color={color} />
+      )}
       {contador !== undefined ? (
         <Text style={[typography.caption, styles.contador, { color }]}>{contador}</Text>
       ) : null}
