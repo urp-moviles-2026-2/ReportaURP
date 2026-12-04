@@ -55,9 +55,10 @@ function mapearReporte(id, datos) {
 
 const masRecientePrimero = (a, b) => b.creadoEn.localeCompare(a.creadoEn);
 
-// Feed de la comunidad: los últimos reportes de todas las cuentas
-export async function getFeedReportes() {
-  const consulta = query(reportesRef, orderBy('creadoEn', 'desc'), limit(LIMITE_FEED));
+// Feed de la comunidad: los últimos reportes de todas las cuentas. Buscar pide más
+// (limite 100) para filtrar en el cliente sin colecciones ni índices nuevos
+export async function getFeedReportes(limite = LIMITE_FEED) {
+  const consulta = query(reportesRef, orderBy('creadoEn', 'desc'), limit(limite));
   const snapshot = await getDocs(consulta);
   return snapshot.docs.map((d) => mapearReporte(d.id, d.data()));
 }

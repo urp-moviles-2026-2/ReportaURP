@@ -1,6 +1,6 @@
 # Reporta URP
 
-App móvil (Expo SDK 57, React Native) para reportar incidencias del campus de la Universidad Ricardo Palma: luminarias, agua, equipos y otros. Feed compartido al estilo de X, perfil con pestañas, ubicación opcional con GPS y un asistente con IA (Firebase AI Logic). Los datos viven en Firebase Authentication y Firestore.
+App móvil (Expo SDK 57, React Native) para reportar incidencias del campus de la Universidad Ricardo Palma: luminarias, agua, equipos y otros. Feed compartido al estilo de X, pestañas principales que se cambian deslizando, buscador de reportes, categorías y personas, perfil con pestañas, ubicación opcional con GPS y un asistente con IA (Firebase AI Logic). Los datos viven en Firebase Authentication y Firestore.
 
 La documentación técnica está en [docs/](docs/).
 

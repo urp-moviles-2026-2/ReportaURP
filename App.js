@@ -1,7 +1,7 @@
 import { View, ActivityIndicator, Pressable, StyleSheet } from 'react-native';
-import { createStaticNavigation } from '@react-navigation/native';
+import { createStaticNavigation, getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Provider } from 'react-redux';
@@ -16,6 +16,7 @@ import RegistroScreen from './src/screens/RegistroScreen';
 import MisReportesScreen from './src/screens/MisReportesScreen';
 import ChatScreen from './src/screens/ChatScreen';
 import PerfilUsuarioScreen from './src/screens/PerfilUsuarioScreen';
+import BarraPestanas from './src/components/BarraPestanas';
 
 import { store } from './src/store';
 import { SesionProvider, useSesion } from './src/context/SesionContext';
@@ -44,40 +45,65 @@ const InicioStack = createNativeStackNavigator({
   },
 });
 
-const Tabs = createBottomTabNavigator({
+// Material top tabs con la barra abajo: se cambia de pestaña tocando el icono o
+// deslizando el dedo. lazy: cada pestaña se monta la primera vez que se visita, como
+// hacían las bottom tabs (Buscar no pide sus 100 reportes al abrir la app)
+const ICONO_PESTANA = 24;
+
+const Tabs = createMaterialTopTabNavigator({
+  tabBarPosition: 'bottom',
+  tabBar: (props) => <BarraPestanas {...props} />,
   screenOptions: {
-    headerShown: false,
+    lazy: true,
     tabBarShowLabel: false,
+    tabBarShowIcon: true,
     tabBarActiveTintColor: colors.tabActive,
     tabBarInactiveTintColor: colors.tabInactive,
+    tabBarPressColor: colors.borderLight,
+    tabBarIndicator: () => null,
     tabBarStyle: {
       backgroundColor: colors.bgCard,
-      borderTopColor: colors.borderLight,
-      borderTopWidth: 1,
+      elevation: 0,
+      shadowOpacity: 0,
     },
+    sceneStyle: { backgroundColor: colors.bgScreen },
   },
   screens: {
     InicioTab: {
       screen: InicioStack,
-      options: {
-        tabBarIcon: ({ color, size, focused }) => (
-          <Ionicons name={focused ? 'home' : 'home-outline'} size={size} color={color} />
+      options: ({ route }) => ({
+        // Dentro de un Detalle no se desliza entre pestañas: el gesto queda para volver
+        // atrás (iOS) y no se sale del reporte por accidente
+        swipeEnabled: (getFocusedRouteNameFromRoute(route) ?? 'Inicio') === 'Inicio',
+        tabBarAccessibilityLabel: 'Inicio',
+        tabBarIcon: ({ color, focused }) => (
+          <Ionicons name={focused ? 'home' : 'home-outline'} size={ICONO_PESTANA} color={color} />
         ),
-      },
+      }),
     },
     BuscarTab: {
       screen: BuscarScreen,
       options: {
-        tabBarIcon: ({ color, size, focused }) => (
-          <Ionicons name={focused ? 'search' : 'search-outline'} size={size} color={color} />
+        tabBarAccessibilityLabel: 'Buscar',
+        tabBarIcon: ({ color, focused }) => (
+          <Ionicons
+            name={focused ? 'search' : 'search-outline'}
+            size={ICONO_PESTANA}
+            color={color}
+          />
         ),
       },
     },
     PerfilTab: {
       screen: PerfilScreen,
       options: {
-        tabBarIcon: ({ color, size, focused }) => (
-          <Ionicons name={focused ? 'person' : 'person-outline'} size={size} color={color} />
+        tabBarAccessibilityLabel: 'Perfil',
+        tabBarIcon: ({ color, focused }) => (
+          <Ionicons
+            name={focused ? 'person' : 'person-outline'}
+            size={ICONO_PESTANA}
+            color={color}
+          />
         ),
       },
     },

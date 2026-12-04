@@ -34,7 +34,6 @@ export default function InicioScreen() {
   const columns = getFeedColumns(width);
   const posts = useSelector(selectReportes);
   const dispatch = useDispatch();
-  const [activeTab, setActiveTab] = useState('paraTi');
   const { usuario } = useSesion();
   const uid = usuario?.id;
   const [estado, setEstado] = useState('cargando'); // 'cargando' | 'error' | 'listo'
@@ -162,37 +161,6 @@ export default function InicioScreen() {
 
   return (
     <View style={common.screen}>
-      {/* Tabs superiores sutiles "Para ti" / "Siguiendo" */}
-      <View style={styles.topTabs}>
-        <Pressable
-          style={[styles.topTabBtn, activeTab === 'paraTi' && styles.topTabBtnActive]}
-          onPress={() => setActiveTab('paraTi')}
-        >
-          <Text
-            style={[
-              styles.topTabText,
-              activeTab === 'paraTi' ? styles.topTabTextActive : styles.topTabTextInactive,
-            ]}
-          >
-            Para ti
-          </Text>
-        </Pressable>
-
-        <Pressable
-          style={[styles.topTabBtn, activeTab === 'siguiendo' && styles.topTabBtnActive]}
-          onPress={() => setActiveTab('siguiendo')}
-        >
-          <Text
-            style={[
-              styles.topTabText,
-              activeTab === 'siguiendo' ? styles.topTabTextActive : styles.topTabTextInactive,
-            ]}
-          >
-            Siguiendo
-          </Text>
-        </Pressable>
-      </View>
-
       {estado === 'cargando' ? (
         <View style={common.centered}>
           <ActivityIndicator size="large" color={colors.primary} />
@@ -266,31 +234,6 @@ export default function InicioScreen() {
 }
 
 const styles = StyleSheet.create({
-  topTabs: {
-    flexDirection: 'row',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-    backgroundColor: colors.bgCard,
-  },
-  topTabBtn: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: spacing.sm + 4,
-  },
-  topTabBtnActive: {
-    borderBottomWidth: 2,
-    borderBottomColor: colors.primary,
-  },
-  topTabText: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  topTabTextActive: {
-    color: colors.textPrimary,
-  },
-  topTabTextInactive: {
-    color: colors.textTertiary,
-  },
   listContent: {
     paddingBottom: spacing.xxl * 2,
   },

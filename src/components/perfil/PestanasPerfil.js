@@ -1,17 +1,21 @@
-import { ScrollView, Pressable, Text, StyleSheet } from 'react-native';
+import { View, Pressable, Text, StyleSheet, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, spacing } from '../../theme';
 
-// Fila de pestañas con icono, subrayada la activa como en X. Se desplaza de lado si
-// no entra en pantallas angostas. pestanas: [{ clave, titulo, icono }]
+// Ancho por pestaña desde el que entra el icono junto al texto sin apretarse
+const ANCHO_CON_ICONO = 104;
+
+// Fila de pestañas con icono, subrayada la activa como en X. pestanas: [{ clave, titulo, icono }]
+// Es una fila fija de ancho repartido y no un ScrollView horizontal: las pestañas
+// principales se cambian deslizando (material top tabs) y en Android el pager no deja
+// desplazar un scroll horizontal anidado. En pantallas angostas se ocultan los iconos
+// y el texto se achica para que siempre quepan las cuatro
 export default function PestanasPerfil({ pestanas, activa, onCambiar }) {
+  const { width } = useWindowDimensions();
+  const conIcono = width / pestanas.length >= ANCHO_CON_ICONO;
+
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={styles.fila}
-      contentContainerStyle={styles.contenido}
-    >
+    <View style={styles.fila} accessibilityRole="tablist">
       {pestanas.map((p) => {
         const esActiva = p.clave === activa;
         const color = esActiva ? colors.textPrimary : colors.textTertiary;
@@ -23,30 +27,36 @@ export default function PestanasPerfil({ pestanas, activa, onCambiar }) {
             accessibilityRole="tab"
             accessibilityState={{ selected: esActiva }}
           >
-            <Ionicons name={p.icono} size={16} color={color} />
-            <Text style={[styles.texto, { color }]}>{p.titulo}</Text>
+            {conIcono ? <Ionicons name={p.icono} size={16} color={color} /> : null}
+            <Text
+              style={[styles.texto, { color }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+            >
+              {p.titulo}
+            </Text>
           </Pressable>
         );
       })}
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   fila: {
-    flexGrow: 0,
+    flexDirection: 'row',
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
     backgroundColor: colors.bgCard,
   },
-  contenido: {
-    paddingHorizontal: spacing.sm,
-  },
   pestana: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: spacing.xs,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.xs,
     paddingVertical: spacing.sm + 4,
     borderBottomWidth: 3,
     borderBottomColor: colors.transparent,
@@ -55,6 +65,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.primary,
   },
   texto: {
+    flexShrink: 1,
     fontSize: 14,
     fontWeight: '700',
   },

@@ -5,8 +5,8 @@
 | Dato | Dónde vive | Por qué |
 |------|-----------|---------|
 | Valores y errores de un formulario (React Hook Form) | Local, en la pantalla | Solo los usa esa pantalla y se descartan al enviar |
-| Pestaña activa "Para ti" / "Siguiendo" en Inicio | Local (`useState`) | Es preferencia visual de una sola pantalla |
-| Reportes del feed, con sus likes y reposts | Firestore (`reportes`); en la app, store (Redux, slice `reportes`) | Lo comparten Inicio, Detalle, Perfil y Nuevo Reporte. El store es la copia en pantalla y permite los cambios optimistas |
+| Texto, modo (Reportes / Categorías / Personas) y categoría elegida en Buscar | Local (`useState`) | Solo los usa esa pantalla; se pierden al cerrar la app |
+| Reportes del feed, con sus likes y reposts | Firestore (`reportes`); en la app, store (Redux, slice `reportes`) | Lo comparten Inicio, Buscar, Detalle, Perfil y Nuevo Reporte. El store es la copia en pantalla y permite los cambios optimistas |
 | Guardados del usuario | Firestore (`usuarios/{uid}/guardados`); en la app, `guardados` del store | Son privados de cada cuenta; se cargan junto con el feed |
 | Comentarios de un reporte | Firestore (`reportes/{id}/comentarios`); en la app, estado local del Detalle | Solo se ven en el Detalle y se piden al abrirlo |
 | Sesión del usuario (`usuario`, `estado`) | Context (`SesionContext`), alimentado por Firebase Auth | La necesitan la navegación y varias pantallas; cambia pocas veces |
@@ -46,7 +46,7 @@
         likesBase, repostsBase, // contadores de fábrica de los ejemplos
       },
     ],
-    otros: [],              // reportes que llegaron por el Perfil y no están en el feed
+    otros: [],              // reportes que llegaron por el Perfil o Buscar y no están en el feed
     guardados: [],          // ids (texto) guardados por el usuario de la sesión
     comentariosLocales: {}, // comentarios de los ejemplos, por id
   },
@@ -80,7 +80,7 @@ También exporta `textoDeReporte({ titulo, descripcion })` e `interaccionesDe(re
 |----------|----------|
 | `selectReportes` | El arreglo `items` |
 | `selectReportePorId(id)` | El reporte con ese `id` o `undefined`. Compara los ids como texto |
-| `selectMapaReportes` | `Map` id → reporte con el feed y `otros` (gana el del feed). Memoizado; lo usa el Perfil |
+| `selectMapaReportes` | `Map` id → reporte con el feed y `otros` (gana el del feed). Memoizado; lo usan el Perfil y Buscar |
 | `selectGuardados` | Los ids guardados |
 | `selectEstaGuardado(id)` | Si el usuario guardó ese reporte |
 | `selectComentariosLocales(id)` | Comentarios de un reporte de ejemplo |
@@ -92,7 +92,8 @@ También exporta `textoDeReporte({ titulo, descripcion })` e `interaccionesDe(re
 ## Uso
 
 - `App.js` envuelve todo con `<Provider store={store}>` y `<SesionProvider>`.
-- `InicioScreen` carga el feed y los guardados (`getFeedReportes`, `getGuardados`) y despacha `feedCargado` y `guardadosCargados`.
+- `InicioScreen` carga el feed y los guardados (`getFeedReportes`, `getGuardados`) y despacha `feedCargado` y `guardadosCargados`. El feed es uno solo, sin selector "Para ti / Siguiendo".
+- `BuscarScreen` pide `getFeedReportes(100)` al montarse (y al deslizar hacia abajo para refrescar), despacha `reportesRecibidos` y guarda solo los ids; los resultados salen de `selectMapaReportes` y se filtran en el cliente con `src/utils/busqueda.js`. Así un like dado desde Buscar se ve también en el feed y en el Detalle.
 - `AccionesReporte` (`src/components/AccionesReporte.js`) es la fila de comentar, repost, like, guardar y compartir; la usan el feed, el Detalle y el Perfil.
 - `DetalleReporteScreen` lee con `selectReportePorId(id)`, carga los comentarios con `getComentarios` y, si el reporte es tuyo, ofrece Eliminar.
 - `PerfilScreen` y `PerfilUsuarioScreen` usan `usePestanasPerfil(uid, activa)` (`src/hooks/usePestanasPerfil.js`) y los componentes de `src/components/perfil/` (cabecera, pestañas, estado vacío y tarjeta). El hook carga la pestaña activa (`getReportesDe`, `getRepostsDe`, `getLikesDe` o `getReportesGuardados`) al enfocar la pantalla o cambiar de pestaña, despacha `reportesRecibidos` y guarda solo los ids en `useState`. Los reportes salen de `selectMapaReportes` y se filtran al instante: si quitas un like desde la pestaña Likes, desaparece sin recargar.
