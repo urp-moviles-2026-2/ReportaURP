@@ -8,6 +8,7 @@
 | Texto, modo (Reportes / Categorías / Personas) y categoría elegida en Buscar | Local (`useState`) | Solo los usa esa pantalla; se pierden al cerrar la app |
 | Reportes del feed, con sus likes y reposts | Firestore (`reportes`); en la app, store (Redux, slice `reportes`) | Lo comparten Inicio, Buscar, Detalle, Perfil y Nuevo Reporte. El store es la copia en pantalla y permite los cambios optimistas |
 | Guardados del usuario | Firestore (`usuarios/{uid}/guardados`); en la app, `guardados` del store | Son privados de cada cuenta; se cargan junto con el feed |
+| Notificaciones recibidas (likes, reposts y comentarios en tus reportes) | Firestore (`usuarios/{uid}/notificaciones`); en la app, store (slice `notificaciones`) | Las comparten la campana de Inicio (contador) y la pantalla Notificaciones |
 | Comentarios de un reporte | Firestore (`reportes/{id}/comentarios`); en la app, estado local del Detalle | Solo se ven en el Detalle y se piden al abrirlo |
 | Sesión del usuario (`usuario`, `estado`) | Context (`SesionContext`), alimentado por Firebase Auth | La necesitan la navegación y varias pantallas; cambia pocas veces |
 | Reportes del usuario guardados en el servidor | Firestore, colección `reportes`; en la app, estado local de `MisReportesScreen` | Es el recurso protegido: se pide al servidor cada vez que se abre la pantalla |
@@ -50,6 +51,12 @@
     guardados: [],          // ids (texto) guardados por el usuario de la sesión
     comentariosLocales: {}, // comentarios de los ejemplos, por id
   },
+  notificaciones: {
+    items: [
+      { id, tipo, actorId, actorNombre, actorHandle, reporteId, reporteTitulo, texto, creadoEn, leida },
+    ],                      // las últimas 50, de la más nueva a la más antigua
+    estado: 'cargando',     // 'cargando' | 'error' | 'listo'
+  },
 }
 ```
 
@@ -74,6 +81,20 @@ Archivo: `src/store/reportesSlice.js`.
 
 También exporta `textoDeReporte({ titulo, descripcion })` e `interaccionesDe(reporte, uid)`.
 
+## Slice `notificaciones`
+
+Archivo: `src/store/notificacionesSlice.js`. Lo maneja `useNotificaciones` (`src/hooks/useNotificaciones.js`).
+
+| Acción | Payload | Efecto |
+|--------|---------|--------|
+| `notificacionesCargando` | — | De `error` vuelve a `cargando` (Reintentar) |
+| `notificacionesCargadas` | lista del servicio | Reemplaza `items` y pasa a `listo` |
+| `notificacionesFallaron` | — | Pasa a `error` solo si no había lista; si la había, se conserva |
+| `notificacionesMarcadas` | `(ids, leida = true)` | Marca como leídas (o vuelve a no leídas al revertir) |
+| `reiniciarReportes` (extraReducer) | — | Vacía la bandeja al cerrar sesión, junto con el slice `reportes` |
+
+Selectores: `selectNotificaciones`, `selectEstadoNotificaciones` y `selectNoLeidas` (memoizado; su largo es el contador de la campana).
+
 ## Selectores
 
 | Selector | Devuelve |
@@ -89,6 +110,8 @@ También exporta `textoDeReporte({ titulo, descripcion })` e `interaccionesDe(re
 
 `useAccionesReporte` (`src/hooks/useAccionesReporte.js`) despacha el cambio al instante y luego llama al servicio (`marcarLike`, `marcarRepost`, `marcarGuardado`). Si Firestore falla, vuelve a despachar la misma acción para dejarlo como estaba y muestra un aviso. En los reportes de ejemplo no llama al servicio. Los comentarios siguen la misma idea en el Detalle: el comentario aparece con un id temporal y se retira si `crearComentario` falla.
 
+Notificaciones: cuando Firestore confirma un like o repost activado, `useAccionesReporte` crea la notificación en la bandeja del autor; al desactivarlo la borra. Al confirmarse un comentario, el Detalle llama a `notificarComentario`. Es de mejor esfuerzo: corre fuera del `try`, nunca en acciones propias ni en reportes de ejemplo, y si falla se ignora en silencio sin revertir nada. Marcar como leída también es optimista (en silencio); "Marcar todas" avisa si falla.
+
 ## Uso
 
 - `App.js` envuelve todo con `<Provider store={store}>` y `<SesionProvider>`.
@@ -99,4 +122,6 @@ También exporta `textoDeReporte({ titulo, descripcion })` e `interaccionesDe(re
 - `PerfilScreen` y `PerfilUsuarioScreen` usan `usePestanasPerfil(uid, activa)` (`src/hooks/usePestanasPerfil.js`) y los componentes de `src/components/perfil/` (cabecera, pestañas, estado vacío y tarjeta). El hook carga la pestaña activa (`getReportesDe`, `getRepostsDe`, `getLikesDe` o `getReportesGuardados`) al enfocar la pantalla o cambiar de pestaña, despacha `reportesRecibidos` y guarda solo los ids en `useState`. Los reportes salen de `selectMapaReportes` y se filtran al instante: si quitas un like desde la pestaña Likes, desaparece sin recargar.
 - `NuevoReporteScreen` llama a `crearReporte` en Firestore y, si sale bien, despacha `agregarReporte`.
 - `MisReportesScreen` no usa el store: guarda en `useState` lo que devuelve `getMisReportes()` y su estado (`'cargando' | 'error' | 'listo'`).
-- `useCerrarSesion` (`src/hooks/useCerrarSesion.js`) llama a `cerrarSesion()` y luego despacha `reiniciarReportes()`, para que la siguiente cuenta no vea nada de la anterior.
+- `InicioScreen` también recarga las notificaciones cada vez que se enfoca (`useFocusEffect`); `CampanaNotificaciones` (`src/components/CampanaNotificaciones.js`), en el header, solo lee `selectNoLeidas`.
+- `NotificacionesScreen` recarga al enfocarse y con pull-to-refresh. Al tocar una notificación la marca como leída, trae el reporte con `getReporte(id)`, lo despacha con `reportesRecibidos` (el Detalle lee del store) y apila la ruta `Reporte`.
+- `useCerrarSesion` (`src/hooks/useCerrarSesion.js`) llama a `cerrarSesion()` y luego despacha `reiniciarReportes()`, que vacía los slices `reportes` y `notificaciones`, para que la siguiente cuenta no vea nada de la anterior.

@@ -12,7 +12,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, typography, spacing, radius, common } from '../theme';
@@ -26,6 +26,7 @@ import MenuOpciones from '../components/MenuOpciones';
 import AccionesReporte from '../components/AccionesReporte';
 import TextoReporte from '../components/TextoReporte';
 import { useAbrirPerfil, autorDeReporte } from '../hooks/useAbrirPerfil';
+import { useNotificaciones } from '../hooks/useNotificaciones';
 
 export default function InicioScreen() {
   const navigation = useNavigation();
@@ -42,6 +43,15 @@ export default function InicioScreen() {
   const eliminar = useEliminarReporte();
   const abrirPerfil = useAbrirPerfil();
   const [idMenu, setIdMenu] = useState(null); // reporte con el menú "..." abierto
+  const { cargar: cargarNotificaciones } = useNotificaciones();
+
+  // Contador de la campana: se recarga cada vez que Inicio vuelve a enfocarse (sin
+  // tiempo real). Si falla, la campana se queda con lo último que tenía
+  useFocusEffect(
+    useCallback(() => {
+      cargarNotificaciones();
+    }, [cargarNotificaciones])
+  );
 
   // Feed compartido: los últimos reportes de todas las cuentas
   const cargar = useCallback(async () => {

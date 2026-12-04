@@ -30,7 +30,7 @@ import { useSesion } from '../context/SesionContext';
 import { tiempoDe, tiempoRelativo } from '../utils/fecha';
 import { iniciales, handleDe } from '../utils/usuario';
 import { useEliminarReporte } from '../hooks/useEliminarReporte';
-import { compartirReporte } from '../hooks/useAccionesReporte';
+import { compartirReporte, useAccionesReporte } from '../hooks/useAccionesReporte';
 import { useAbrirPerfil, autorDeReporte } from '../hooks/useAbrirPerfil';
 import { useTecladoVisible } from '../hooks/useTecladoVisible';
 import MenuOpciones from '../components/MenuOpciones';
@@ -59,6 +59,7 @@ export default function DetalleReporteScreen() {
   const comentariosLocales = useSelector(selectComentariosLocales(id));
   const { usuario } = useSesion();
   const eliminar = useEliminarReporte();
+  const { notificarComentario } = useAccionesReporte();
   const [menuVisible, setMenuVisible] = useState(false);
   const inputRef = useRef(null);
   const scrollRef = useRef(null);
@@ -177,7 +178,10 @@ export default function DetalleReporteScreen() {
       dispatch(sumarComentarios({ id: reporte.id, cambio: -1 }));
       setTexto(limpio);
       Alert.alert('No se pudo publicar tu comentario', 'Revisa tu conexión e inténtalo de nuevo.');
+      return;
     }
+    // Fuera del try: si la notificación falla, el comentario ya publicado no se toca
+    notificarComentario(reporte, limpio);
   };
 
   // Se vuelve antes de quitarlo del store para no mostrar el aviso de "ya no existe"

@@ -16,6 +16,8 @@ import RegistroScreen from './src/screens/RegistroScreen';
 import MisReportesScreen from './src/screens/MisReportesScreen';
 import ChatScreen from './src/screens/ChatScreen';
 import PerfilUsuarioScreen from './src/screens/PerfilUsuarioScreen';
+import NotificacionesScreen from './src/screens/NotificacionesScreen';
+import CampanaNotificaciones from './src/components/CampanaNotificaciones';
 import BarraPestanas from './src/components/BarraPestanas';
 
 import { store } from './src/store';
@@ -30,14 +32,17 @@ const InicioStack = createNativeStackNavigator({
       options: ({ navigation }) => ({
         title: 'Reporta URP',
         headerRight: () => (
-          <Pressable
-            onPress={() => navigation.navigate('Chat')}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Asistente IA"
-          >
-            <Ionicons name="sparkles-outline" size={22} color={colors.primary} />
-          </Pressable>
+          <View style={styles.accionesHeader}>
+            <CampanaNotificaciones onPress={() => navigation.navigate('Notificaciones')} />
+            <Pressable
+              onPress={() => navigation.navigate('Chat')}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Asistente IA"
+            >
+              <Ionicons name="sparkles-outline" size={22} color={colors.primary} />
+            </Pressable>
+          </View>
         ),
       }),
     },
@@ -139,6 +144,12 @@ const RootStack = createNativeStackNavigator({
       screen: DetalleReporteScreen,
       options: { ...headerStyle, title: 'Reporte' },
     },
+    // Bandeja de likes, reposts y comentarios recibidos (campana del header de Inicio)
+    Notificaciones: {
+      if: useEstaLogueado,
+      screen: NotificacionesScreen,
+      options: { ...headerStyle, title: 'Notificaciones' },
+    },
     // El chat usa el modelo de IA y solo existe con sesión iniciada
     Chat: {
       if: useEstaLogueado,
@@ -188,6 +199,11 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  accionesHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 20,
+  },
   splash: {
     flex: 1,
     alignItems: 'center',

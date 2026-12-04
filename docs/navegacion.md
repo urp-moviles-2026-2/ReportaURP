@@ -15,6 +15,7 @@ Raiz (splash mientras `estado === 'cargando'`)
     ├── NuevoReporte (modal)     ← solo con sesión
     ├── MisReportes              ← solo con sesión, con header
     ├── PerfilUsuario            ← solo con sesión, sin header (volver sobre el banner)
+    ├── Notificaciones           ← solo con sesión, con header
     ├── Reporte                  ← solo con sesión; el mismo Detalle, sobre PerfilUsuario
     ├── Chat                     ← solo con sesión
     ├── Login                    ← solo sin sesión
@@ -24,12 +25,13 @@ Raiz (splash mientras `estado === 'cargando'`)
 
 | Ruta | Navigator | Se llega desde | Params | Qué muestra |
 |------|-----------|----------------|--------|-------------|
-| Inicio | InicioTab (Stack) | tab Inicio | — | Lista de reportes del campus (store) |
+| Inicio | InicioTab (Stack) | tab Inicio | — | Lista de reportes del campus (store). En el header: campana de notificaciones con el contador de no leídas (oculto si es 0, "9+" desde 10) y el icono del Asistente IA |
 | DetalleReporte | InicioTab (Stack) | Inicio, Perfil | { id, enfocarComentario? } | Reporte leído del store por `id`, con sus acciones, sus comentarios y la caja para responder (se enfoca si se llega desde el icono de comentar). Compartir en el header y, si es tuyo, menú de tres puntos con Eliminar. Si no existe, "Este reporte ya no existe" |
 | Buscar | BuscarTab | tab Buscar | — | Explorar: busca en los últimos 100 reportes con tres modos (Reportes, Categorías, Personas), contador de resultados y estados cargando, error con Reintentar, sin resultados y lista. Ver "Buscar (Explorar)" abajo |
 | Perfil | PerfilTab | tab Perfil | — | Nombre y @usuario de la sesión, Editar perfil (nombre) y Compartir perfil. Sobre el banner: icono del Asistente IA y menú ⋯ con Cerrar sesión. Pestañas Reportes, Reposts, Likes y Guardados leídas de Firestore, que se recargan al enfocar la pantalla |
 | PerfilUsuario | RootStack (solo con sesión) | Foto o nombre del autor en el feed, el Detalle, un comentario o una tarjeta de perfil | { uid, nombre, handle, avatar?, ejemplo? } | Perfil de otra cuenta: botón volver, cabecera con nombre y @handle, y pestañas Reportes y Reposts (Likes y Guardados son privados). Si el autor es el usuario de la sesión se va a la pestaña Perfil. Los autores de ejemplo muestran solo sus reportes locales |
-| Reporte | RootStack (solo con sesión) | Tarjeta en PerfilUsuario o en Buscar | { id, enfocarComentario? } | El mismo `DetalleReporteScreen`, apilado sobre el perfil para que al volver se regrese a él |
+| Notificaciones | RootStack (solo con sesión) | Campana del header de Inicio | — | Likes, reposts y comentarios recibidos (últimos 50) con icono por tipo, tiempo relativo y punto en las no leídas. "Marcar todas como leídas". Estados cargando, error con Reintentar, vacío ("Aún no tienes notificaciones") y lista, con pull-to-refresh. Tocar una abre `Reporte` y la marca como leída |
+| Reporte | RootStack (solo con sesión) | Tarjeta en PerfilUsuario o en Buscar, o una notificación | { id, enfocarComentario? } | El mismo `DetalleReporteScreen`, apilado sobre el perfil para que al volver se regrese a él |
 | NuevoReporte | RootStack (modal, solo con sesión) | Inicio, Buscar, Perfil (botón +) | — | Formulario nuevo reporte; publica en Firestore |
 | MisReportes | RootStack (solo con sesión) | Asistente IA (acción local de navegación) | — | Reportes del usuario pedidos a Firestore, con estados cargando, error con Reintentar, vacío y datos |
 | Login | RootStack (solo sin sesión) | Arranque sin sesión guardada, al cerrar sesión, enlace desde Registro | — | Inicio de sesión con correo y contraseña |

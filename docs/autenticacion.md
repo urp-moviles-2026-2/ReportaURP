@@ -12,7 +12,8 @@
 |---------|----------|
 | `src/lib/firebase.js` | Inicializa Firebase con las variables `EXPO_PUBLIC_FIREBASE_*` del `.env`. Exporta `auth` (con persistencia en AsyncStorage) y `db` (Firestore). Si el app ya estaba inicializado por la recarga en caliente, reutiliza la instancia para evitar `auth/already-initialized` |
 | `src/services/auth.js` | Único archivo de servicios que importa `firebase/auth` (además de la inicialización en `src/lib/firebase.js`). Expone `registrar`, `iniciarSesion`, `cerrarSesion`, `escucharSesion`, `obtenerToken` y `mensajeDeAuth` |
-| `src/services/reportes.js` | `getFeedReportes()`, `getReportesDe(userId)`, `getMisReportes()` y `crearReporte()` contra la colección `reportes` de Firestore |
+| `src/services/reportes.js` | `getFeedReportes(limite?)`, `getReporte(id)`, `getReportesDe(userId)`, `getMisReportes()`, `crearReporte()` y el resto de operaciones contra la colección `reportes` de Firestore |
+| `src/services/notificaciones.js` | Único archivo que toca `usuarios/{uid}/notificaciones`: `crearNotificacion`, `borrarNotificacion`, `getNotificaciones`, `marcarLeida` y `marcarTodasLeidas` |
 | `src/context/SesionContext.js` | Guarda `usuario` y `estado` (`'cargando' \| 'sinSesion' \| 'conSesion'`). Lo actualiza solo el listener de `escucharSesion` |
 | `src/hooks/useCerrarSesion.js` | Cierra la sesión y reinicia el slice `reportes` del store |
 | `src/schemas/authSchema.js` | `loginSchema` y `registroSchema` (Zod) |
@@ -66,6 +67,7 @@ Hasta el LAB-06 las reglas solo dejaban leer los reportes propios. Con eso el fe
 - Otro usuario solo puede **modificar** `likedBy`, `repostedBy` y `comentariosCount` (para likes, reposts y el contador de comentarios). No puede tocar el texto, la ubicación ni el autor.
 - Los comentarios van en la subcolección `reportes/{id}/comentarios`.
 - Los guardados son privados de cada usuario: `usuarios/{uid}/guardados/{reporteId}`.
+- Las notificaciones van en `usuarios/{dueño}/notificaciones/{id}`. Su regla ya está publicada en la consola; la app no la cambia.
 
 Las reglas se editan en la consola de Firebase; la app no las cambia.
 
@@ -80,6 +82,7 @@ Las reglas se editan en la consola de Firebase; la app no las cambia.
 - **Comentarios**: `crearComentario` escribe `reportes/{id}/comentarios/{nuevo}` (`userId, autorNombre, autorHandle, texto, creadoEn`) y `comentariosCount: increment(1)` en un mismo `writeBatch`: o entran los dos o ninguno. `getComentarios` los lista por `creadoEn` ascendente.
 - **Guardados**: `marcarGuardado` hace `setDoc` o `deleteDoc` en `usuarios/{uid}/guardados/{reporteId}`; `getGuardados` lee los ids al cargar el feed. Otra cuenta no puede leerlos.
 - Todas son optimistas: la pantalla cambia al instante y se revierte con un aviso si Firestore las rechaza.
+- **Notificaciones** (`src/services/notificaciones.js`): documento `{ tipo: 'like' | 'repost' | 'comentario', actorId, actorNombre, actorHandle, reporteId, reporteTitulo, texto?, creadoEn, leida: false }` en la bandeja del autor del reporte. `texto` solo en comentarios (primeros 80 caracteres). Like y repost usan el id fijo `${tipo}_${actorId}_${reporteId}` con `setDoc`, así alternar no duplica y quitar el like borra ese documento (`deleteDoc`); los comentarios usan id automático (`addDoc`). Se escriben después de que Firestore confirma la acción, nunca por acciones propias ni en reportes de ejemplo, y si fallan se ignoran sin revertir la acción. `getNotificaciones` trae las últimas 50 con `orderBy('creadoEn', 'desc')`; `marcarLeida` hace `updateDoc({ leida: true })` y `marcarTodasLeidas` un `writeBatch` con las no leídas en pantalla.
 - **Eliminar**: el menú de tres puntos (en el header del Detalle y en cada tarjeta del feed) solo aparece en los reportes del usuario de la sesión. Pide confirmación y llama a `borrarReporte(id)` (`deleteDoc`); solo si Firestore lo acepta se quita del store. Si otra cuenta lo intentara, las reglas lo rechazan igual.
 - **Nuevo Reporte** primero llama a `crearReporte()` (guarda con `userId = auth.currentUser.uid` y los datos del autor) y solo si sale bien agrega el reporte al store, con el mismo id del documento, así aparece arriba del feed sin recargar. Si falla, muestra el error y conserva lo escrito.
 
@@ -99,6 +102,10 @@ Lo probamos con dos cuentas: lo que publica la cuenta A aparece en el feed de la
 - **Los contadores se actualizan al recargar.** Si otra cuenta da like o comenta mientras miras el feed, lo ves al deslizar para actualizar o al reabrir el Detalle; no hay escucha en tiempo real.
 - **Las acciones de los reportes de ejemplo son locales**: no existen en Firestore y se reinician al cerrar sesión.
 - **El feed trae los últimos 30 reportes**, sin paginación.
+- **Las notificaciones no son en tiempo real**: la campana se actualiza al enfocar Inicio y la lista al abrirla o deslizar para actualizar. Tampoco son push: fuera de la app no llega nada.
+- **Cualquier usuario con sesión puede escribir notificaciones en la bandeja de otro.** Es necesario porque quien da el like, repostea o comenta es otra cuenta, y la app escribe directo en Firestore sin backend. Una cuenta malintencionada podría llenar una bandeja ajena con notificaciones falsas o engañosas (por ejemplo con otro `actorNombre`). Para cerrarlo del todo habría que crear las notificaciones desde un backend (por ejemplo Cloud Functions que reaccionen al like o al comentario) en vez de desde la app.
+- **El contador cuenta solo las no leídas entre las últimas 50**.
+- Like y quitar el like muy rápido lanza dos escrituras de notificación (crear y borrar) que pueden llegar en desorden y dejar una notificación de un like que ya no existe.
 - **Los tokens van en AsyncStorage**, sin cifrar (ver la sección de arriba).
 - Mis reportes no abre el Detalle, porque el Detalle lee del store y un reporte de otra sesión no está ahí.
 - Si se publica sin internet, `addDoc` no responde hasta que vuelve la conexión, así que el botón se queda en "Publicando..." en vez de mostrar el error.

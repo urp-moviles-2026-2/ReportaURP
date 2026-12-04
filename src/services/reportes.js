@@ -63,6 +63,13 @@ export async function getFeedReportes(limite = LIMITE_FEED) {
   return snapshot.docs.map((d) => mapearReporte(d.id, d.data()));
 }
 
+// Un reporte por id, o null si ya se borró. Lo usan las notificaciones para abrir un
+// reporte que no está entre los cargados en el store
+export async function getReporte(id) {
+  const snapshot = await getDoc(doc(db, 'reportes', String(id)));
+  return snapshot.exists() ? mapearReporte(snapshot.id, snapshot.data()) : null;
+}
+
 // Sin orderBy: combinado con el where pediría un índice compuesto
 export async function getReportesDe(userId) {
   const consulta = query(reportesRef, where('userId', '==', userId));
